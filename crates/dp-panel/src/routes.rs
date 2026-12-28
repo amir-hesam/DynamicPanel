@@ -197,8 +197,11 @@ async fn setup_tls(
         format!("{}:{}", subject, cfg.port)
     };
 
-    state.https_notify.notify_one();
-    tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+    let notify = state.https_notify.clone();
+    tokio::spawn(async move {
+        tokio::time::sleep(std::time::Duration::from_millis(400)).await;
+        notify.notify_one();
+    });
 
     Ok(Json(SetupTlsResp {
         https_url: format!("https://{host_for_url}/setup/{}", req.token),
