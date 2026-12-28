@@ -56,8 +56,10 @@ esac
 
 # Install runtime dependencies idempotently
 export DEBIAN_FRONTEND=noninteractive
+export NEEDRESTART_MODE=a
+echo "[1/4] Installing dependencies..."
 apt-get update -qq
-apt-get install -y -qq curl ca-certificates tar iproute2 nftables wireguard-tools >/dev/null
+apt-get install -y -qq curl ca-certificates tar iproute2 nftables wireguard-tools python3 >/dev/null
 
 # Create non-root service user idempotently
 if ! id -u "${SERVICE_USER}" >/dev/null 2>&1; then
@@ -81,11 +83,19 @@ download_verified() {
   tmp_sum="$(mktemp)"
 
   if [[ -n "${DP_GH_TOKEN:-}" ]]; then
-    local rel_json
+    echo "Downloading ${asset_name} (authenticated)..."
+    local rel_json urls
     rel_json="$(curl -fsSL -H "Authorization: Bearer ${DP_GH_TOKEN}" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/${REPO_SLUG}/releases/latest")"
+    urls="$(python3 -c "
+import json, sys
+d = json.load(sys.stdin)
+assets = {a['name']: a['url'] for a in d.get('assets', [])}
+print(assets.get('${asset_name}', ''))
+print(assets.get('${asset_name}.sha256', ''))
+" <<< "${rel_json}")"
     local bin_url sum_url
-    bin_url="$(echo "${rel_json}" | grep -B2 "\"name\": \"${asset_name}\"" | grep '"url":' | head -n1 | sed -E 's/.*"url": "([^"]+)".*/\1/')"
-    sum_url="$(echo "${rel_json}" | grep -B2 "\"name\": \"${asset_name}.sha256\"" | grep '"url":' | head -n1 | sed -E 's/.*"url": "([^"]+)".*/\1/')"
+    bin_url="$(echo "${urls}" | sed -n '1p')"
+    sum_url="$(echo "${urls}" | sed -n '2p')"
     if [[ -z "${bin_url}" || -z "${sum_url}" ]]; then
       rm -f "${tmp_bin}" "${tmp_sum}"
       echo "Error: asset ${asset_name} not found in latest release of ${REPO_SLUG}." >&2
