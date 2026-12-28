@@ -5,5 +5,6 @@ pub mod db_phase2;
 pub mod db_phase3;
 pub mod db_phase4;
 pub mod db_phase5;
+pub mod db_phase6;
 pub mod error;
 pub mod models;

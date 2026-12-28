@@ -81,6 +81,7 @@ pub fn build_router(state: AppState, is_https: bool) -> Router {
         .merge(crate::phase3_routes::phase3_router())
         .merge(crate::phase4_routes::phase4_router())
         .merge(crate::phase5_routes::phase5_router())
+        .merge(crate::phase6_routes::phase6_router())
         .layer(Extension(TransportSecurity { is_https }))
         .with_state(state)
 }
