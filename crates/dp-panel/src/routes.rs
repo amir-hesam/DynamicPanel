@@ -173,14 +173,14 @@ async fn setup_tls(
 
     let (fp, expires) = match req.mode {
         TlsMode::SelfSigned => generate_self_signed(subject, &cert_path, &key_path)
-            .map_err(|e| AppError::BadRequest(format!("Self-signed generation failed: {e}")))?,
+            .map_err(|e| AppError::BadRequest(format!("Self-signed generation failed: {e:#}")))?,
         TlsMode::AcmeDomain => issue_acme_http01(subject, false, &cert_path, &key_path, None)
             .await
-            .map_err(|e| AppError::BadRequest(format!("ACME domain failed: {e}")))?,
+            .map_err(|e| AppError::BadRequest(format!("ACME domain failed: {e:#}")))?,
         TlsMode::AcmeIpShortlived => {
             issue_acme_http01(subject, true, &cert_path, &key_path, None)
                 .await
-                .map_err(|e| AppError::BadRequest(format!("ACME IP shortlived failed: {e}")))?
+                .map_err(|e| AppError::BadRequest(format!("ACME IP shortlived failed: {e:#}")))?
         }
         TlsMode::None => return Err(AppError::BadRequest("invalid TLS mode".into()).into()),
     };

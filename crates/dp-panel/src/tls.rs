@@ -201,6 +201,7 @@ async fn run_acme_order(
     }
 
     let mut params = CertificateParams::default();
+    params.distinguished_name = rcgen::DistinguishedName::new();
     if is_ip_shortlived {
         let ip: IpAddr = subject.parse()?;
         params.subject_alt_names = vec![SanType::IpAddress(ip)];
@@ -210,10 +211,12 @@ async fn run_acme_order(
     let key_pair = KeyPair::generate().context("generate cert keypair")?;
     let csr = params.serialize_request(&key_pair).context("build CSR")?;
 
-    order
-        .finalize_csr(csr.der())
-        .await
-        .context("finalize ACME order")?;
+    if status == OrderStatus::Ready {
+        order
+            .finalize_csr(csr.der())
+            .await
+            .context("finalize ACME order")?;
+    }
 
     let cert_pem = order
         .poll_certificate(&RetryPolicy::default())
