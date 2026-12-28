@@ -2,28 +2,44 @@
 set -euo pipefail
 
 # DynamicPanel One-Line Installer (INS-01..INS-06)
-# Idempotent installer for Ubuntu 22.04/24.04/26.04 and Debian 12/13 (amd64/arm64)
+# Idempotent installer for Ubuntu 22.04+ and Debian 12+ (amd64/arm64)
+# Usage:
+#   bash <(curl -fsSL https://raw.githubusercontent.com/amir-hesam/DynamicPanel/main/deploy/install.sh)
 
 DATA_DIR="/var/lib/dynamicpanel"
+RUN_DIR="/run/dynamicpanel"
 BIN_DIR="/usr/local/bin"
 SERVICE_USER="dynamicpanel"
-REPO_BASE="${DP_RELEASE_BASE:-https://github.com/OWNER/DynamicPanel/releases/latest/download}"
+REPO_SLUG="${DP_REPO:-amir-hesam/DynamicPanel}"
+REPO_BASE="${DP_RELEASE_BASE:-https://github.com/${REPO_SLUG}/releases/latest/download}"
 
 if [[ "${EUID}" -ne 0 ]]; then
-  echo "Error: install.sh must be run as root." >&2
+  echo "Error: install.sh must be run as root (use sudo -i or root)." >&2
   exit 1
 fi
 
-# OS & Arch check (INS-02)
+# OS & Arch check (INS-02: Ubuntu 22.04+ or Debian 12+)
 if [[ ! -f /etc/os-release ]]; then
   echo "Error: cannot detect OS (/etc/os-release missing)." >&2
   exit 1
 fi
 source /etc/os-release
-case "${ID:-}:${VERSION_ID:-}" in
-  ubuntu:22.04|ubuntu:24.04|ubuntu:26.04|debian:12|debian:13) ;;
+OS_MAJOR="${VERSION_ID%%.*}"
+case "${ID:-}" in
+  ubuntu)
+    if [[ -z "${OS_MAJOR}" || "${OS_MAJOR}" -lt 22 ]]; then
+      echo "Error: Ubuntu 22.04+ is required (found ${VERSION_ID:-unknown})." >&2
+      exit 1
+    fi
+    ;;
+  debian)
+    if [[ -z "${OS_MAJOR}" || "${OS_MAJOR}" -lt 12 ]]; then
+      echo "Error: Debian 12+ is required (found ${VERSION_ID:-unknown})." >&2
+      exit 1
+    fi
+    ;;
   *)
-    echo "Error: unsupported OS ${ID:-unknown} ${VERSION_ID:-unknown}. Supported: Ubuntu 22.04/24.04/26.04, Debian 12/13." >&2
+    echo "Error: unsupported OS ${ID:-unknown}. Supported: Ubuntu 22.04+, Debian 12+." >&2
     exit 1
     ;;
 esac
@@ -38,14 +54,20 @@ case "${ARCH}" in
     ;;
 esac
 
+# Install runtime dependencies idempotently
+export DEBIAN_FRONTEND=noninteractive
+apt-get update -qq
+apt-get install -y -qq curl ca-certificates tar iproute2 nftables wireguard-tools >/dev/null
+
 # Create non-root service user idempotently
 if ! id -u "${SERVICE_USER}" >/dev/null 2>&1; then
   useradd --system --no-create-home --shell /usr/sbin/nologin "${SERVICE_USER}"
 fi
 
-mkdir -p "${DATA_DIR}"
+mkdir -p "${DATA_DIR}" "${DATA_DIR}/cores" "${RUN_DIR}"
 chown -R "${SERVICE_USER}:${SERVICE_USER}" "${DATA_DIR}"
-chmod 750 "${DATA_DIR}"
+chown root:"${SERVICE_USER}" "${RUN_DIR}"
+chmod 750 "${DATA_DIR}" "${RUN_DIR}"
 
 # Download binaries with SHA256 verification (INS-03)
 download_verified() {
@@ -55,7 +77,12 @@ download_verified() {
   local tmp_sum
   tmp_bin="$(mktemp)"
   tmp_sum="$(mktemp)"
-  curl -fsSL "${REPO_BASE}/${name}-linux-${ARCH_TAG}" -o "${tmp_bin}"
+  if ! curl -fsSL "${REPO_BASE}/${name}-linux-${ARCH_TAG}" -o "${tmp_bin}"; then
+    rm -f "${tmp_bin}" "${tmp_sum}"
+    echo "Error: failed to download ${name}-linux-${ARCH_TAG} from ${REPO_BASE}." >&2
+    echo "Make sure a GitHub Release tag (e.g. v0.1.0) is published." >&2
+    exit 1
+  fi
   curl -fsSL "${REPO_BASE}/${name}-linux-${ARCH_TAG}.sha256" -o "${tmp_sum}"
   local expected
   expected="$(awk '{print $1}' "${tmp_sum}")"
@@ -71,9 +98,23 @@ download_verified() {
 }
 
 if [[ "${DP_SKIP_DOWNLOAD:-0}" != "1" ]]; then
-  download_verified "panel"
-  download_verified "panelctl"
+  for bin in panel panelctl node-agent ton-watcher sudoku-node; do
+    download_verified "${bin}"
+  done
 fi
+
+# Helper for reading from /dev/tty even when piped
+prompt_tty() {
+  local prompt_msg="$1"
+  local var_name="$2"
+  if [[ -t 0 ]]; then
+    read -r -p "${prompt_msg}" "${var_name}"
+  elif [[ -r /dev/tty ]]; then
+    read -r -p "${prompt_msg}" "${var_name}" </dev/tty
+  else
+    printf -v "${var_name}" "%s" ""
+  fi
+}
 
 # Detect public IP from at least two sources (INS-04)
 IP1="$(curl -4 -fsS --max-time 5 https://api.ipify.org || true)"
@@ -83,16 +124,18 @@ if [[ -z "${DETECTED_IP}" ]]; then
   DETECTED_IP="127.0.0.1"
 fi
 
-read -r -p "IP سرور شما ${DETECTED_IP} است؟ (Enter برای تایید یا IP جدید را وارد کنید): " INPUT_IP
+prompt_tty "IP سرور شما ${DETECTED_IP} است؟ (Enter برای تایید یا IP جدید را وارد کنید): " INPUT_IP
 SERVER_IP="${INPUT_IP:-$DETECTED_IP}"
 
 # Ask panel port, verify free, open in firewall (INS-05)
-read -r -p "پورت پنل را وارد کنید [8443]: " INPUT_PORT
+prompt_tty "پورت پنل را وارد کنید [8443]: " INPUT_PORT
 PANEL_PORT="${INPUT_PORT:-8443}"
 
 if ss -tuln | grep -qE ":${PANEL_PORT}\b"; then
-  echo "Error: port ${PANEL_PORT} is already in use." >&2
-  exit 1
+  if ! systemctl is-active --quiet dynamicpanel 2>/dev/null; then
+    echo "Error: port ${PANEL_PORT} is already in use." >&2
+    exit 1
+  fi
 fi
 
 if command -v ufw >/dev/null 2>&1 && ufw status | grep -q "Status: active"; then
@@ -102,20 +145,58 @@ elif command -v nft >/dev/null 2>&1; then
   nft add rule inet filter input tcp dport "${PANEL_PORT}" accept 2>/dev/null || true
 fi
 
-# Generate one-time setup token & 8-digit PIN (INS-06)
-"${BIN_DIR}/panelctl" --data-dir "${DATA_DIR}" new-setup-link --ip "${SERVER_IP}" --port "${PANEL_PORT}"
+# Stop panel if upgrading, generate one-time setup token & 8-digit PIN if not yet configured (INS-06)
+systemctl stop dynamicpanel 2>/dev/null || true
+if [[ ! -f "${DATA_DIR}/panel.json" ]] || ! grep -q '"setup_completed": true' "${DATA_DIR}/panel.json"; then
+  "${BIN_DIR}/panelctl" --data-dir "${DATA_DIR}" new-setup-link --ip "${SERVER_IP}" --port "${PANEL_PORT}"
+else
+  echo "Existing completed installation detected; preserving configuration."
+fi
 
-# Install systemd unit (non-root panel user with CAP_NET_BIND_SERVICE for port 80 ACME & privileged ports)
+# Install systemd units
+cat >/etc/systemd/system/dynamicpanel-sudoku-node.service <<EOF
+[Unit]
+Description=DynamicPanel Sudoku v1/v2 Core Service
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=${BIN_DIR}/sudoku-node -control 127.0.0.1:19090
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+cat >/etc/systemd/system/dynamicpanel-node-agent.service <<EOF
+[Unit]
+Description=DynamicPanel Privileged Node Agent
+After=network-online.target dynamicpanel-sudoku-node.service
+Wants=network-online.target
+
+[Service]
+RuntimeDirectory=dynamicpanel
+RuntimeDirectoryMode=0750
+ExecStart=${BIN_DIR}/node-agent --socket ${RUN_DIR}/node-agent.sock --cores-dir ${DATA_DIR}/cores
+ExecStartPost=/bin/chown root:${SERVICE_USER} ${RUN_DIR}
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
 cat >/etc/systemd/system/dynamicpanel.service <<EOF
 [Unit]
 Description=DynamicPanel Web & API Service
-After=network-online.target
+After=network-online.target dynamicpanel-node-agent.service
 Wants=network-online.target
 
 [Service]
 User=${SERVICE_USER}
 Group=${SERVICE_USER}
-ExecStart=${BIN_DIR}/panel --data-dir ${DATA_DIR}
+ExecStart=${BIN_DIR}/panel --data-dir ${DATA_DIR} --agent-socket ${RUN_DIR}/node-agent.sock
 Restart=on-failure
 RestartSec=3
 AmbientCapabilities=CAP_NET_BIND_SERVICE
@@ -126,6 +207,29 @@ NoNewPrivileges=true
 WantedBy=multi-user.target
 EOF
 
+cat >/etc/systemd/system/dynamicpanel-ton-watcher.service <<EOF
+[Unit]
+Description=DynamicPanel TON Auto-Verification Watcher
+After=network-online.target dynamicpanel.service
+Wants=network-online.target
+
+[Service]
+User=${SERVICE_USER}
+Group=${SERVICE_USER}
+ExecStart=${BIN_DIR}/ton-watcher --data-dir ${DATA_DIR}
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
 chown -R "${SERVICE_USER}:${SERVICE_USER}" "${DATA_DIR}"
 systemctl daemon-reload
+systemctl enable --now dynamicpanel-sudoku-node
+systemctl enable --now dynamicpanel-node-agent
 systemctl enable --now dynamicpanel
+systemctl enable --now dynamicpanel-ton-watcher
+
+echo "DynamicPanel services are running. Check status with: panelctl status"
