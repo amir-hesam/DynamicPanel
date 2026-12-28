@@ -29,14 +29,16 @@ class CoreRunner {
       return;
     }
 
-    if (Platform.isWindows) {
+    if (Platform.isWindows || Platform.isLinux) {
       final binDir = File(Platform.resolvedExecutable).parent.path;
+      final sep = Platform.isWindows ? '\\' : '/';
+      final ext = Platform.isWindows ? '.exe' : '';
       if (coreType == 'sudoku_v1' || coreType == 'sudoku_v2') {
-        _mihomoProc = await Process.start('$binDir\\mihomo.exe', ['-f', configPath]);
+        _mihomoProc = await Process.start('$binDir${sep}mihomo$ext', ['-f', configPath]);
       } else {
-        _xrayProc = await Process.start('$binDir\\xray.exe', ['run', '-c', configPath]);
+        _xrayProc = await Process.start('$binDir${sep}xray$ext', ['run', '-c', configPath]);
       }
-      _tunProc = await Process.start('$binDir\\tun2socks.exe', [
+      _tunProc = await Process.start('$binDir${sep}tun2socks$ext', [
         '-device', 'tun://dp0',
         '-proxy', 'socks5://127.0.0.1:10808',
       ]);

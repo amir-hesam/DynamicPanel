@@ -1,0 +1,50 @@
+name: Build Reseller Branded APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      reseller_slug:
+        description: "Reseller slug (e.g. abc123)"
+        required: true
+      app_name:
+        description: "Branded App Name"
+        required: true
+      application_id:
+        description: "Android applicationId (e.g. com.mybrand.vpn)"
+        required: true
+      panel_url:
+        description: "Reseller Panel/API HTTPS URL"
+        required: true
+      icon_url:
+        description: "Optional PNG icon URL (512x512)"
+        required: false
+
+jobs:
+  build-reseller-apk:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "17"
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: "stable"
+      - name: Bootstrap & brand Android project
+        working-directory: app
+        run: |
+          flutter create --platforms=android --org com.dynamicpanel .
+          sed -i "s/applicationId = \"com.dynamicpanel.dynamicpanel_app\"/applicationId = \"${{ inputs.application_id }}\"/g" android/app/build.gradle.kts || true
+          sed -i "s/applicationId \"com.dynamicpanel.dynamicpanel_app\"/applicationId \"${{ inputs.application_id }}\"/g" android/app/build.gradle || true
+          sed -i "s/android:label=\"dynamicpanel_app\"/android:label=\"${{ inputs.app_name }}\"/g" android/app/src/main/AndroidManifest.xml
+          sed -i "s|https://panel.dynamicpanel.example:8443|${{ inputs.panel_url }}|g" lib/services/discovery_service.dart
+          if [ -n "${{ inputs.icon_url }}" ]; then
+            curl -fsSL "${{ inputs.icon_url }}" -o android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png || true
+          fi
+          flutter pub get
+          flutter build apk --release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: reseller-apk-${{ inputs.reseller_slug }}
+          path: app/build/app/outputs/flutter-apk/app-release.apk

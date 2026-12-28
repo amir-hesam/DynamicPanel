@@ -138,6 +138,27 @@ jobs:
           name: dynamicpanel-windows-app
           path: app/build/windows/x64/runner/Release/*
 
+  flutter-linux:
+    name: Build Flutter (Linux)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Linux desktop build deps
+        run: sudo apt-get update && sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev libsecret-1-dev libjsoncpp-dev
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: "stable"
+      - name: Bootstrap & build Linux app
+        working-directory: app
+        run: |
+          flutter create --platforms=linux --org com.dynamicpanel .
+          flutter pub get
+          flutter build linux --release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dynamicpanel-linux-app
+          path: app/build/linux/x64/release/bundle/*
+
   release:
     name: Publish GitHub Release
     if: startsWith(github.ref, 'refs/tags/v')
