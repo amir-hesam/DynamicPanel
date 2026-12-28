@@ -12,10 +12,13 @@ use std::str::FromStr;
 
 static SQLITE_0001: &str = include_str!("../migrations/sqlite/0001_init.sql");
 static SQLITE_0002: &str = include_str!("../migrations/sqlite/0002_phase2_cores_clients.sql");
+static SQLITE_0003: &str = include_str!("../migrations/sqlite/0003_phase3_wallet_reseller_ton.sql");
 static PG_0001: &str = include_str!("../migrations/postgres/0001_init.sql");
 static PG_0002: &str = include_str!("../migrations/postgres/0002_phase2_cores_clients.sql");
+static PG_0003: &str = include_str!("../migrations/postgres/0003_phase3_wallet_reseller_ton.sql");
 static MYSQL_0001: &str = include_str!("../migrations/mysql/0001_init.sql");
 static MYSQL_0002: &str = include_str!("../migrations/mysql/0002_phase2_cores_clients.sql");
+static MYSQL_0003: &str = include_str!("../migrations/mysql/0003_phase3_wallet_reseller_ton.sql");
 
 #[derive(Clone)]
 pub enum Database {
@@ -81,6 +84,15 @@ impl Database {
                     .context("connect sqlite")?;
                 sqlx::raw_sql(SQLITE_0001).execute(&pool).await.context("migrate sqlite 0001")?;
                 sqlx::raw_sql(SQLITE_0002).execute(&pool).await.context("migrate sqlite 0002")?;
+                let has_reseller_col: i64 = sqlx::query_scalar(
+                    "SELECT COUNT(*) FROM pragma_table_info('clients') WHERE name = 'reseller_id'",
+                )
+                .fetch_one(&pool)
+                .await
+                .unwrap_or(0);
+                if has_reseller_col == 0 {
+                    sqlx::raw_sql(SQLITE_0003).execute(&pool).await.context("migrate sqlite 0003")?;
+                }
                 Ok(Self::Sqlite(pool))
             }
             DbKind::Postgres => {
@@ -92,6 +104,7 @@ impl Database {
                     .context("connect postgres")?;
                 sqlx::raw_sql(PG_0001).execute(&pool).await.context("migrate postgres 0001")?;
                 sqlx::raw_sql(PG_0002).execute(&pool).await.context("migrate postgres 0002")?;
+                sqlx::raw_sql(PG_0003).execute(&pool).await.context("migrate postgres 0003")?;
                 Ok(Self::Postgres(pool))
             }
             DbKind::Mysql => {
@@ -103,6 +116,15 @@ impl Database {
                     .context("connect mysql")?;
                 sqlx::raw_sql(MYSQL_0001).execute(&pool).await.context("migrate mysql 0001")?;
                 sqlx::raw_sql(MYSQL_0002).execute(&pool).await.context("migrate mysql 0002")?;
+                let has_reseller_col: i64 = sqlx::query_scalar(
+                    "SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'clients' AND COLUMN_NAME = 'reseller_id'",
+                )
+                .fetch_one(&pool)
+                .await
+                .unwrap_or(0);
+                if has_reseller_col == 0 {
+                    sqlx::raw_sql(MYSQL_0003).execute(&pool).await.context("migrate mysql 0003")?;
+                }
                 Ok(Self::Mysql(pool))
             }
         }

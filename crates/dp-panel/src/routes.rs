@@ -42,6 +42,12 @@ impl From<anyhow::Error> for ApiError {
     }
 }
 
+impl From<serde_json::Error> for ApiError {
+    fn from(e: serde_json::Error) -> Self {
+        Self(AppError::BadRequest(e.to_string()))
+    }
+}
+
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
         let status = match &self.0 {
@@ -72,6 +78,7 @@ pub fn build_router(state: AppState, is_https: bool) -> Router {
         .route("/p/{slug}/{*rest}", get(serve_panel_spa_nested))
         .route("/assets/{*file}", get(serve_asset))
         .merge(crate::phase2_routes::phase2_router())
+        .merge(crate::phase3_routes::phase3_router())
         .layer(Extension(TransportSecurity { is_https }))
         .with_state(state)
 }

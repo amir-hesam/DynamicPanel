@@ -69,8 +69,8 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version: "1.26"
-      - name: Build panel, panelctl & node-agent
-        run: cargo build --release --target ${{ matrix.target }} -p dp-panel -p dp-panelctl -p dp-node-agent
+      - name: Build panel, panelctl, node-agent & ton-watcher
+        run: cargo build --release --target ${{ matrix.target }} -p dp-panel -p dp-panelctl -p dp-node-agent -p dp-ton-watcher
       - name: Build sudoku-node
         working-directory: cmd/sudoku-node
         env:
@@ -84,9 +84,11 @@ jobs:
           cp target/${{ matrix.target }}/release/panel release/panel-linux-${{ matrix.arch }}
           cp target/${{ matrix.target }}/release/panelctl release/panelctl-linux-${{ matrix.arch }}
           cp target/${{ matrix.target }}/release/node-agent release/node-agent-linux-${{ matrix.arch }}
+          cp target/${{ matrix.target }}/release/ton-watcher release/ton-watcher-linux-${{ matrix.arch }}
           (cd release && sha256sum panel-linux-${{ matrix.arch }} > panel-linux-${{ matrix.arch }}.sha256)
           (cd release && sha256sum panelctl-linux-${{ matrix.arch }} > panelctl-linux-${{ matrix.arch }}.sha256)
           (cd release && sha256sum node-agent-linux-${{ matrix.arch }} > node-agent-linux-${{ matrix.arch }}.sha256)
+          (cd release && sha256sum ton-watcher-linux-${{ matrix.arch }} > ton-watcher-linux-${{ matrix.arch }}.sha256)
           (cd release && sha256sum sudoku-node-linux-${{ matrix.arch }} > sudoku-node-linux-${{ matrix.arch }}.sha256)
       - uses: actions/upload-artifact@v4
         with:

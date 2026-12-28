@@ -52,6 +52,45 @@ pub fn generate_8_digit_pin() -> String {
     }
 }
 
+/// Generate a CSPRNG 8-to-10-digit numeric memo for TON invoices (TON-01).
+pub fn generate_ton_memo() -> String {
+    let mut buf = [0u8; 8];
+    loop {
+        OsRng.fill_bytes(&mut buf);
+        let n = u64::from_be_bytes(buf) % 10_000_000_000;
+        if n >= 10_000_000 {
+            return format!("{n}");
+        }
+    }
+}
+
+/// Validate a TON wallet address (EQ.../UQ... 48 chars or raw 0:<64 hex>).
+pub fn validate_ton_wallet(addr: &str) -> bool {
+    let a = addr.trim();
+    if let Some(rest) = a.strip_prefix("EQ").or_else(|| a.strip_prefix("UQ")) {
+        return rest.len() == 46
+            && rest
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-');
+    }
+    if let Some(hex_part) = a.strip_prefix("0:") {
+        return hex_part.len() == 64 && hex_part.chars().all(|c| c.is_ascii_hexdigit());
+    }
+    false
+}
+
+/// Normalize TON memo: trim and convert Persian (۰-۹) and Arabic (٠-٩) digits to ASCII (TON-10).
+pub fn normalize_ton_memo(raw: &str) -> String {
+    raw.trim()
+        .chars()
+        .map(|c| match c {
+            '۰'..='۹' => char::from_u32('0' as u32 + (c as u32 - '۰' as u32)).unwrap_or(c),
+            '٠'..='٩' => char::from_u32('0' as u32 + (c as u32 - '٠' as u32)).unwrap_or(c),
+            other => other,
+        })
+        .collect()
+}
+
 pub fn sha256_hex(input: &[u8]) -> String {
     let mut h = Sha256::new();
     h.update(input);
