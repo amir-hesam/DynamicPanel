@@ -1,0 +1,44 @@
+CREATE TABLE IF NOT EXISTS nodes (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    name VARCHAR(128) NOT NULL UNIQUE,
+    address VARCHAR(255) NOT NULL,
+    is_local BOOLEAN NOT NULL DEFAULT TRUE,
+    status VARCHAR(32) NOT NULL DEFAULT 'active',
+    created_at DATETIME(6) NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS admins (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    username VARCHAR(128) NOT NULL UNIQUE,
+    password_hash VARCHAR(255) NOT NULL,
+    totp_secret_enc BLOB NULL,
+    totp_enabled BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at DATETIME(6) NOT NULL,
+    updated_at DATETIME(6) NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS sessions (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    admin_id BIGINT NOT NULL,
+    token_hash VARCHAR(128) NOT NULL UNIQUE,
+    csrf_token VARCHAR(128) NOT NULL,
+    expires_at DATETIME(6) NOT NULL,
+    created_at DATETIME(6) NOT NULL,
+    CONSTRAINT fk_sessions_admin FOREIGN KEY (admin_id) REFERENCES admins(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS settings (
+    `key` VARCHAR(128) PRIMARY KEY,
+    value_json LONGTEXT NOT NULL,
+    updated_at DATETIME(6) NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS audit_logs (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    actor_type VARCHAR(64) NOT NULL,
+    actor_id BIGINT NULL,
+    action VARCHAR(128) NOT NULL,
+    details_json LONGTEXT NOT NULL,
+    ip VARCHAR(64) NOT NULL,
+    created_at DATETIME(6) NOT NULL
+);

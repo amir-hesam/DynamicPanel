@@ -1,0 +1,22 @@
+[package]
+name = "dp-panelctl"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "panelctl"
+path = "src/main.rs"
+
+[dependencies]
+dp-common = { path = "../dp-common" }
+tokio.workspace = true
+clap.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sqlx.workspace = true
+anyhow.workspace = true
+chrono.workspace = true
+rand.workspace = true
+sha2.workspace = true
+hex.workspace = true

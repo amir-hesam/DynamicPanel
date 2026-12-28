@@ -1,0 +1,85 @@
+name: CI & Linux Release Build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  test:
+    name: Test (Frontend + Rust)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Build frontend
+        working-directory: web
+        run: npm ci && npm run build
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Run Rust workspace tests
+        run: cargo test --workspace
+
+  build-linux:
+    name: Build Linux (${{ matrix.arch }})
+    needs: test
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            target: x86_64-unknown-linux-gnu
+            runner: ubuntu-24.04
+          - arch: arm64
+            target: aarch64-unknown-linux-gnu
+            runner: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Build frontend
+        working-directory: web
+        run: npm ci && npm run build
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+      - name: Build panel & panelctl
+        run: cargo build --release --target ${{ matrix.target }} -p dp-panel -p dp-panelctl
+      - name: Package binaries & SHA256
+        run: |
+          mkdir -p release
+          cp target/${{ matrix.target }}/release/panel release/panel-linux-${{ matrix.arch }}
+          cp target/${{ matrix.target }}/release/panelctl release/panelctl-linux-${{ matrix.arch }}
+          (cd release && sha256sum panel-linux-${{ matrix.arch }} > panel-linux-${{ matrix.arch }}.sha256)
+          (cd release && sha256sum panelctl-linux-${{ matrix.arch }} > panelctl-linux-${{ matrix.arch }}.sha256)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dynamicpanel-linux-${{ matrix.arch }}
+          path: release/*
+
+  release:
+    name: Publish GitHub Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build-linux
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: artifacts/*
