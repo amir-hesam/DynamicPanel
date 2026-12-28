@@ -4,6 +4,7 @@ members = [
     "crates/dp-common",
     "crates/dp-panel",
     "crates/dp-panelctl",
+    "crates/dp-node-agent",
 ]
 
 [workspace.package]

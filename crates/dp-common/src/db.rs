@@ -11,8 +11,11 @@ use sqlx::{
 use std::str::FromStr;
 
 static SQLITE_0001: &str = include_str!("../migrations/sqlite/0001_init.sql");
+static SQLITE_0002: &str = include_str!("../migrations/sqlite/0002_phase2_cores_clients.sql");
 static PG_0001: &str = include_str!("../migrations/postgres/0001_init.sql");
+static PG_0002: &str = include_str!("../migrations/postgres/0002_phase2_cores_clients.sql");
 static MYSQL_0001: &str = include_str!("../migrations/mysql/0001_init.sql");
+static MYSQL_0002: &str = include_str!("../migrations/mysql/0002_phase2_cores_clients.sql");
 
 #[derive(Clone)]
 pub enum Database {
@@ -76,7 +79,8 @@ impl Database {
                     .connect_with(opts)
                     .await
                     .context("connect sqlite")?;
-                sqlx::raw_sql(SQLITE_0001).execute(&pool).await.context("migrate sqlite")?;
+                sqlx::raw_sql(SQLITE_0001).execute(&pool).await.context("migrate sqlite 0001")?;
+                sqlx::raw_sql(SQLITE_0002).execute(&pool).await.context("migrate sqlite 0002")?;
                 Ok(Self::Sqlite(pool))
             }
             DbKind::Postgres => {
@@ -86,7 +90,8 @@ impl Database {
                     .connect_with(opts)
                     .await
                     .context("connect postgres")?;
-                sqlx::raw_sql(PG_0001).execute(&pool).await.context("migrate postgres")?;
+                sqlx::raw_sql(PG_0001).execute(&pool).await.context("migrate postgres 0001")?;
+                sqlx::raw_sql(PG_0002).execute(&pool).await.context("migrate postgres 0002")?;
                 Ok(Self::Postgres(pool))
             }
             DbKind::Mysql => {
@@ -96,7 +101,8 @@ impl Database {
                     .connect_with(opts)
                     .await
                     .context("connect mysql")?;
-                sqlx::raw_sql(MYSQL_0001).execute(&pool).await.context("migrate mysql")?;
+                sqlx::raw_sql(MYSQL_0001).execute(&pool).await.context("migrate mysql 0001")?;
+                sqlx::raw_sql(MYSQL_0002).execute(&pool).await.context("migrate mysql 0002")?;
                 Ok(Self::Mysql(pool))
             }
         }

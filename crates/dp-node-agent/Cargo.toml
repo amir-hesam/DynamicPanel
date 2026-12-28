@@ -1,0 +1,26 @@
+[package]
+name = "dp-node-agent"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "node-agent"
+path = "src/main.rs"
+
+[dependencies]
+dp-common = { path = "../dp-common" }
+tokio.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+anyhow.workspace = true
+clap.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+reqwest.workspace = true
+sha2.workspace = true
+hex.workspace = true
+base64.workspace = true
+rand.workspace = true
+uuid.workspace = true
+chrono.workspace = true

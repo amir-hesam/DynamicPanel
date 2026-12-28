@@ -1,4 +1,5 @@
-use dp_panel::{routes, state, tls};
+use dp_common::models::AgentRequest;
+use dp_panel::{agent_client::AgentClient, phase2_routes, routes, state, tls};
 
 use anyhow::Result;
 use axum_server::tls_rustls::RustlsConfig;
@@ -19,6 +20,10 @@ use tracing_subscriber::EnvFilter;
 struct Cli {
     #[arg(long, default_value = "/var/lib/dynamicpanel")]
     data_dir: PathBuf,
+    #[arg(long, default_value = "/run/dynamicpanel/node-agent.sock")]
+    agent_socket: PathBuf,
+    #[arg(long)]
+    agent_tcp: Option<String>,
 }
 
 #[tokio::main]
@@ -55,7 +60,34 @@ async fn main() -> Result<()> {
         db: Arc::new(RwLock::new(db)),
         login_limiter: Arc::new(Mutex::new(HashMap::new())),
         https_notify: Arc::new(Notify::new()),
+        agent: AgentClient::new(cli.agent_socket, cli.agent_tcp),
     };
+
+    // CL-03 & CORE-05: Poll node-agent every 10s (< 30s SLA), record delta usage,
+    // activate on_hold clients, and enforce quota/expiry limits across all cores.
+    let enforcer_state = state.clone();
+    tokio::spawn(async move {
+        loop {
+            tokio::time::sleep(std::time::Duration::from_secs(10)).await;
+            let db_opt = enforcer_state.db.read().await.clone();
+            let Some(db) = db_opt else { continue };
+            let Ok(node_id) = db.get_local_node_id().await else { continue };
+            if let Ok(resp) = enforcer_state.agent.call(&AgentRequest::CollectStats).await {
+                if let Some(samples) = resp.stats {
+                    for s in samples {
+                        let _ = db
+                            .record_usage_delta(&s.username, node_id, &s.core, s.raw_total_bytes)
+                            .await;
+                    }
+                }
+            }
+            if let Ok(deactivated) = db.enforce_limits().await {
+                for (username, _reason) in deactivated {
+                    phase2_routes::remove_user_everywhere(&enforcer_state, &username).await;
+                }
+            }
+        }
+    });
 
     // Background TLS renewal loop (mandatory for shortlived ~6d IP certs, INS-07)
     let renew_state = state.clone();

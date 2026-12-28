@@ -71,6 +71,7 @@ pub fn build_router(state: AppState, is_https: bool) -> Router {
         .route("/p/{slug}", get(serve_panel_spa))
         .route("/p/{slug}/{*rest}", get(serve_panel_spa_nested))
         .route("/assets/{*file}", get(serve_asset))
+        .merge(crate::phase2_routes::phase2_router())
         .layer(Extension(TransportSecurity { is_https }))
         .with_state(state)
 }
@@ -456,7 +457,7 @@ async fn auth_login(
     Ok(resp)
 }
 
-fn extract_session_cookie(headers: &HeaderMap) -> Option<String> {
+pub fn extract_session_cookie(headers: &HeaderMap) -> Option<String> {
     let cookie_hdr = headers.get(header::COOKIE)?.to_str().ok()?;
     for part in cookie_hdr.split(';') {
         let kv = part.trim();

@@ -6,7 +6,7 @@ use axum::{
 use chrono::{Duration, Utc};
 use dp_common::config::BootstrapConfig;
 use dp_common::crypto::{generate_8_digit_pin, generate_token, hash_secret, sha256_hex, MasterKey};
-use dp_panel::{routes::build_router, state::AppState};
+use dp_panel::{agent_client::AgentClient, routes::build_router, state::AppState};
 use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::sync::{Arc, Mutex};
@@ -55,6 +55,7 @@ async fn phase1_setup_wizard_https_pin_totp_csrf_ratelimit() {
         db: Arc::new(RwLock::new(None)),
         login_limiter: Arc::new(Mutex::new(HashMap::new())),
         https_notify: Arc::new(Notify::new()),
+        agent: AgentClient::new(dir.join("none.sock"), None),
     };
 
     let http_app = build_router(state.clone(), false);

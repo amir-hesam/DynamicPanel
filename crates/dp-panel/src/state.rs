@@ -1,3 +1,4 @@
+use crate::agent_client::AgentClient;
 use chrono::{DateTime, Utc};
 use dp_common::config::BootstrapConfig;
 use dp_common::crypto::MasterKey;
@@ -23,4 +24,5 @@ pub struct AppState {
     pub db: Arc<RwLock<Option<Database>>>,
     pub login_limiter: Arc<Mutex<HashMap<IpAddr, LoginAttempt>>>,
     pub https_notify: Arc<Notify>,
+    pub agent: AgentClient,
 }

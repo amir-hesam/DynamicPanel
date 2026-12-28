@@ -22,6 +22,12 @@ jobs:
       - name: Build frontend
         working-directory: web
         run: npm ci && npm run build
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26"
+      - name: Test sudoku-node
+        working-directory: cmd/sudoku-node
+        run: go test -v ./...
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - name: Run Rust workspace tests
@@ -50,19 +56,38 @@ jobs:
       - name: Build frontend
         working-directory: web
         run: npm ci && npm run build
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26"
+      - name: Test sudoku-node
+        working-directory: cmd/sudoku-node
+        run: go test -v ./...
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.target }}
       - uses: Swatinem/rust-cache@v2
-      - name: Build panel & panelctl
-        run: cargo build --release --target ${{ matrix.target }} -p dp-panel -p dp-panelctl
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26"
+      - name: Build panel, panelctl & node-agent
+        run: cargo build --release --target ${{ matrix.target }} -p dp-panel -p dp-panelctl -p dp-node-agent
+      - name: Build sudoku-node
+        working-directory: cmd/sudoku-node
+        env:
+          CGO_ENABLED: "0"
+          GOOS: linux
+          GOARCH: ${{ matrix.arch }}
+        run: go build -o ../../release/sudoku-node-linux-${{ matrix.arch }} .
       - name: Package binaries & SHA256
         run: |
           mkdir -p release
           cp target/${{ matrix.target }}/release/panel release/panel-linux-${{ matrix.arch }}
           cp target/${{ matrix.target }}/release/panelctl release/panelctl-linux-${{ matrix.arch }}
+          cp target/${{ matrix.target }}/release/node-agent release/node-agent-linux-${{ matrix.arch }}
           (cd release && sha256sum panel-linux-${{ matrix.arch }} > panel-linux-${{ matrix.arch }}.sha256)
           (cd release && sha256sum panelctl-linux-${{ matrix.arch }} > panelctl-linux-${{ matrix.arch }}.sha256)
+          (cd release && sha256sum node-agent-linux-${{ matrix.arch }} > node-agent-linux-${{ matrix.arch }}.sha256)
+          (cd release && sha256sum sudoku-node-linux-${{ matrix.arch }} > sudoku-node-linux-${{ matrix.arch }}.sha256)
       - uses: actions/upload-artifact@v4
         with:
           name: dynamicpanel-linux-${{ matrix.arch }}
