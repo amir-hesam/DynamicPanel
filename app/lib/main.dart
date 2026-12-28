@@ -21,6 +21,10 @@ class _DynamicPanelAppState extends State<DynamicPanelApp> {
   String _dns = '1.1.1.1';
   String _brandName = 'DynamicPanel';
   Color _primary = const Color(0xFF2563EB);
+  Color _accent = const Color(0xFF1E293B);
+  String? _logoUrl;
+  String? _announcement;
+  String? _supportUrl;
 
   final _api = ApiService();
   final _runner = CoreRunner();
@@ -33,6 +37,16 @@ class _DynamicPanelAppState extends State<DynamicPanelApp> {
   int _selectedIdx = 0;
   final Map<int, int> _latencies = {};
   String? _error;
+
+  Color _parseHexColor(String? hex, Color fallback) {
+    if (hex == null || hex.isEmpty) return fallback;
+    final clean = hex.replaceFirst('#', '').trim();
+    if (clean.length == 6) {
+      final val = int.tryParse('FF$clean', radix: 16);
+      if (val != null) return Color(val);
+    }
+    return fallback;
+  }
 
   Future<void> _login() async {
     setState(() => _error = null);
@@ -47,8 +61,17 @@ class _DynamicPanelAppState extends State<DynamicPanelApp> {
         _session = res['client'] as Map<String, dynamic>?;
         _configs = (res['configs'] as List<dynamic>?) ?? [];
         final branding = res['branding'] as Map<String, dynamic>?;
-        if (branding != null && (branding['brand_name'] as String? ?? '').isNotEmpty) {
-          _brandName = branding['brand_name'] as String;
+        if (branding != null) {
+          final name = branding['brand_name'] as String? ?? '';
+          if (name.isNotEmpty) _brandName = name;
+          _primary = _parseHexColor(branding['primary_color'] as String?, _primary);
+          _accent = _parseHexColor(branding['accent_color'] as String?, _accent);
+          final logo = branding['logo_url'] as String? ?? '';
+          _logoUrl = logo.isNotEmpty ? logo : null;
+          final ann = branding['announcement'] as String? ?? '';
+          _announcement = ann.isNotEmpty ? ann : null;
+          final sup = branding['support_url'] as String? ?? '';
+          _supportUrl = sup.isNotEmpty ? sup : null;
         }
       });
     } catch (e) {
@@ -98,7 +121,8 @@ class _DynamicPanelAppState extends State<DynamicPanelApp> {
     return MaterialApp(
       title: _brandName,
       theme: ThemeData.dark().copyWith(
-        colorScheme: ColorScheme.dark(primary: _primary),
+        colorScheme: ColorScheme.dark(primary: _primary, secondary: _accent),
+        appBarTheme: AppBarTheme(backgroundColor: _accent),
       ),
       home: Directionality(
         textDirection: _isPersian ? TextDirection.rtl : TextDirection.ltr,
@@ -160,8 +184,19 @@ class _DynamicPanelAppState extends State<DynamicPanelApp> {
     final quota = (_session?['quota_bytes'] as int? ?? 0) / (1024 * 1024 * 1024);
     return ListView(
       children: [
+        if (_announcement != null)
+          Card(
+            color: _accent,
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Text(_announcement!),
+            ),
+          ),
         Card(
           child: ListTile(
+            leading: _logoUrl != null
+                ? Image.network(_logoUrl!, width: 36, height: 36, errorBuilder: (_, __, ___) => const Icon(Icons.shield))
+                : const Icon(Icons.shield),
             title: Text(_session?['username'] as String? ?? ''),
             subtitle: Text(
               _isPersian
@@ -176,6 +211,14 @@ class _DynamicPanelAppState extends State<DynamicPanelApp> {
             ),
           ),
         ),
+        if (_supportUrl != null)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: Text(
+              _isPersian ? 'پشتیبانی: $_supportUrl' : 'Support: $_supportUrl',
+              style: const TextStyle(fontSize: 12, color: Colors.white70),
+            ),
+          ),
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
