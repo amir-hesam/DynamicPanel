@@ -70,20 +70,39 @@ chown root:"${SERVICE_USER}" "${RUN_DIR}"
 chmod 750 "${DATA_DIR}" "${RUN_DIR}"
 
 # Download binaries with SHA256 verification (INS-03)
+# Supports private repositories when DP_GH_TOKEN is set.
 download_verified() {
   local name="$1"
+  local asset_name="${name}-linux-${ARCH_TAG}"
   local dest="${BIN_DIR}/${name}"
   local tmp_bin
   local tmp_sum
   tmp_bin="$(mktemp)"
   tmp_sum="$(mktemp)"
-  if ! curl -fsSL "${REPO_BASE}/${name}-linux-${ARCH_TAG}" -o "${tmp_bin}"; then
-    rm -f "${tmp_bin}" "${tmp_sum}"
-    echo "Error: failed to download ${name}-linux-${ARCH_TAG} from ${REPO_BASE}." >&2
-    echo "Make sure a GitHub Release tag (e.g. v0.1.0) is published." >&2
-    exit 1
+
+  if [[ -n "${DP_GH_TOKEN:-}" ]]; then
+    local rel_json
+    rel_json="$(curl -fsSL -H "Authorization: Bearer ${DP_GH_TOKEN}" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/${REPO_SLUG}/releases/latest")"
+    local bin_url sum_url
+    bin_url="$(echo "${rel_json}" | grep -B2 "\"name\": \"${asset_name}\"" | grep '"url":' | head -n1 | sed -E 's/.*"url": "([^"]+)".*/\1/')"
+    sum_url="$(echo "${rel_json}" | grep -B2 "\"name\": \"${asset_name}.sha256\"" | grep '"url":' | head -n1 | sed -E 's/.*"url": "([^"]+)".*/\1/')"
+    if [[ -z "${bin_url}" || -z "${sum_url}" ]]; then
+      rm -f "${tmp_bin}" "${tmp_sum}"
+      echo "Error: asset ${asset_name} not found in latest release of ${REPO_SLUG}." >&2
+      exit 1
+    fi
+    curl -fsSL -H "Authorization: Bearer ${DP_GH_TOKEN}" -H "Accept: application/octet-stream" "${bin_url}" -o "${tmp_bin}"
+    curl -fsSL -H "Authorization: Bearer ${DP_GH_TOKEN}" -H "Accept: application/octet-stream" "${sum_url}" -o "${tmp_sum}"
+  else
+    if ! curl -fsSL "${REPO_BASE}/${asset_name}" -o "${tmp_bin}"; then
+      rm -f "${tmp_bin}" "${tmp_sum}"
+      echo "Error: failed to download ${asset_name} from ${REPO_BASE}." >&2
+      echo "If the repo is private, export DP_GH_TOKEN=<PAT> before running install.sh." >&2
+      exit 1
+    fi
+    curl -fsSL "${REPO_BASE}/${asset_name}.sha256" -o "${tmp_sum}"
   fi
-  curl -fsSL "${REPO_BASE}/${name}-linux-${ARCH_TAG}.sha256" -o "${tmp_sum}"
+
   local expected
   expected="$(awk '{print $1}' "${tmp_sum}")"
   local actual
