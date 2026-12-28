@@ -30,6 +30,7 @@ aes-gcm = "0.10"
 totp-rs = { version = "5", features = ["qr", "otpauth"] }
 rand = "0.8"
 sha2 = "0.10"
+hmac = "0.12"
 hex = "0.4"
 base64 = "0.22"
 chrono = { version = "0.4", features = ["serde"] }

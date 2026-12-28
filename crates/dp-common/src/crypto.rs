@@ -8,6 +8,7 @@ use argon2::{
     Algorithm, Argon2, Params, Version,
 };
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
+use hmac::{Hmac, Mac};
 use rand::{rngs::OsRng, RngCore};
 use sha2::{Digest, Sha256};
 use std::fs;
@@ -95,6 +96,14 @@ pub fn sha256_hex(input: &[u8]) -> String {
     let mut h = Sha256::new();
     h.update(input);
     hex::encode(h.finalize())
+}
+
+/// Compute HMAC-SHA256 hex signature for webhooks (API-05).
+pub fn hmac_sha256_hex(secret: &[u8], payload: &[u8]) -> Result<String> {
+    let mut mac = <Hmac<Sha256> as KeyInit>::new_from_slice(secret)
+        .map_err(|e| anyhow!("hmac init: {e}"))?;
+    mac.update(payload);
+    Ok(hex::encode(mac.finalize().into_bytes()))
 }
 
 /// AES-256-GCM master key stored in a separate restricted file (NFR-02).

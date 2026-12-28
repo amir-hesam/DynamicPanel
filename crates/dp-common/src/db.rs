@@ -13,12 +13,15 @@ use std::str::FromStr;
 static SQLITE_0001: &str = include_str!("../migrations/sqlite/0001_init.sql");
 static SQLITE_0002: &str = include_str!("../migrations/sqlite/0002_phase2_cores_clients.sql");
 static SQLITE_0003: &str = include_str!("../migrations/sqlite/0003_phase3_wallet_reseller_ton.sql");
+static SQLITE_0004: &str = include_str!("../migrations/sqlite/0004_phase4_api_webhooks.sql");
 static PG_0001: &str = include_str!("../migrations/postgres/0001_init.sql");
 static PG_0002: &str = include_str!("../migrations/postgres/0002_phase2_cores_clients.sql");
 static PG_0003: &str = include_str!("../migrations/postgres/0003_phase3_wallet_reseller_ton.sql");
+static PG_0004: &str = include_str!("../migrations/postgres/0004_phase4_api_webhooks.sql");
 static MYSQL_0001: &str = include_str!("../migrations/mysql/0001_init.sql");
 static MYSQL_0002: &str = include_str!("../migrations/mysql/0002_phase2_cores_clients.sql");
 static MYSQL_0003: &str = include_str!("../migrations/mysql/0003_phase3_wallet_reseller_ton.sql");
+static MYSQL_0004: &str = include_str!("../migrations/mysql/0004_phase4_api_webhooks.sql");
 
 #[derive(Clone)]
 pub enum Database {
@@ -93,6 +96,7 @@ impl Database {
                 if has_reseller_col == 0 {
                     sqlx::raw_sql(SQLITE_0003).execute(&pool).await.context("migrate sqlite 0003")?;
                 }
+                sqlx::raw_sql(SQLITE_0004).execute(&pool).await.context("migrate sqlite 0004")?;
                 Ok(Self::Sqlite(pool))
             }
             DbKind::Postgres => {
@@ -105,6 +109,7 @@ impl Database {
                 sqlx::raw_sql(PG_0001).execute(&pool).await.context("migrate postgres 0001")?;
                 sqlx::raw_sql(PG_0002).execute(&pool).await.context("migrate postgres 0002")?;
                 sqlx::raw_sql(PG_0003).execute(&pool).await.context("migrate postgres 0003")?;
+                sqlx::raw_sql(PG_0004).execute(&pool).await.context("migrate postgres 0004")?;
                 Ok(Self::Postgres(pool))
             }
             DbKind::Mysql => {
@@ -125,6 +130,7 @@ impl Database {
                 if has_reseller_col == 0 {
                     sqlx::raw_sql(MYSQL_0003).execute(&pool).await.context("migrate mysql 0003")?;
                 }
+                sqlx::raw_sql(MYSQL_0004).execute(&pool).await.context("migrate mysql 0004")?;
                 Ok(Self::Mysql(pool))
             }
         }
