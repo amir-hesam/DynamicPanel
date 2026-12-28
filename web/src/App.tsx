@@ -76,9 +76,10 @@ export function App() {
     }
   }, []);
 
-  const setupToken = window.location.pathname.startsWith('/setup/')
-    ? window.location.pathname.split('/')[2] || ''
-    : '';
+  const path = window.location.pathname;
+  const setupToken = path.startsWith('/setup/') ? path.split('/')[2] || '' : '';
+  const isResellerRoute = path.startsWith('/r/');
+  const resellerSlug = isResellerRoute ? path.split('/')[2] || '' : '';
 
   async function handleIssueCert(e: React.FormEvent, overrideMode?: 'self_signed') {
     e.preventDefault();
@@ -180,150 +181,112 @@ export function App() {
     setCores((prev) => (prev.includes(c) ? prev.filter((x) => x !== c) : [...prev, c]));
   }
 
-  const path = window.location.pathname;
-  const isResellerRoute = path.startsWith('/r/');
-  const resellerSlug = isResellerRoute ? path.split('/')[2] || '' : '';
+  if (me && !path.startsWith('/setup/') && !isResellerRoute) {
+    return (
+      <AdminDashboard
+        lang={lang}
+        onToggleLang={() => setLang(lang === 'fa' ? 'en' : 'fa')}
+        me={me}
+        onLogout={handleLogout}
+      />
+    );
+  }
 
   return (
-    <div className={`container ${me ? '' : 'narrow'}`}>
-      <header className="header">
-        <h1>{t.title}</h1>
-        <button className="btn-secondary" onClick={() => setLang(lang === 'fa' ? 'en' : 'fa')}>
-          {t.langSwitch}
-        </button>
-      </header>
+    <div className="auth-wrap">
+      <div className="auth-card">
+        <div className="row" style={{ justifyContent: 'space-between' }}>
+          <div className="logo" style={{ padding: 0 }}>▮▯▮ {lang === 'fa' ? 'هیدرا' : 'Hydra'}</div>
+          <button type="button" onClick={() => setLang(lang === 'fa' ? 'en' : 'fa')}>
+            {t.langSwitch}
+          </button>
+        </div>
 
-      {error && <div className="alert-error">{error}</div>}
+        {error && <div className="alert-error">{error}</div>}
 
-      {isResellerRoute ? (
-        <ResellerPortal slug={resellerSlug} lang={lang} />
-      ) : path.startsWith('/setup/') ? (
-        panelUrl ? (
-          <section className="card">
-            <h2>{t.setupDone}</h2>
-            <p className="mono">{panelUrl}</p>
-            {totpInfo && (
-              <div className="totp-box">
-                <p>TOTP Secret: <code>{totpInfo.secret}</code></p>
-                <p className="mono">{totpInfo.uri}</p>
-              </div>
-            )}
-            <a className="btn-primary" href={panelUrl}>{t.goLogin}</a>
-          </section>
-        ) : !status ? (
-          <p>...</p>
-        ) : !status.tls_ready || !status.is_https ? (
-          <form className="card" onSubmit={(e) => handleIssueCert(e)}>
-            <h2>{t.setupStep1}</h2>
-            <label>
-              <input type="radio" checked={certMode === 'acme_domain'} onChange={() => setCertMode('acme_domain')} />
-              {' '}{t.certDomain}
-            </label>
-            <label>
-              <input type="radio" checked={certMode === 'acme_ip_shortlived'} onChange={() => setCertMode('acme_ip_shortlived')} />
-              {' '}{t.certIpShortlived}
-            </label>
-            <label>
-              <input type="radio" checked={certMode === 'self_signed'} onChange={() => setCertMode('self_signed')} />
-              {' '}{t.certSelfSigned}
-            </label>
-            <label>{t.domainOrIp}
-              <input value={subject} onChange={(e) => setSubject(e.target.value)} required />
-            </label>
-            <button className="btn-primary" type="submit">{t.issueCert}</button>
-            {acmeFailed && (
-              <div className="fallback-box">
-                <p>{t.acmeFallbackHint}</p>
-                <button type="button" className="btn-secondary" onClick={(e) => handleIssueCert(e, 'self_signed')}>
-                  {t.certSelfSigned}
-                </button>
-              </div>
-            )}
-          </form>
-        ) : (
-          <form className="card" onSubmit={handleCompleteSetup}>
-            <h2>{t.setupStep2}</h2>
-            {status.fingerprint_sha256 && (
-              <p className="mono">TLS SHA-256: {status.fingerprint_sha256}</p>
-            )}
-            <label>{t.pinLabel}
-              <input value={pin} onChange={(e) => setPin(e.target.value)} maxLength={8} required />
-            </label>
-            <label>{t.dbType}
-              <select value={dbKind} onChange={(e) => setDbKind(e.target.value as 'sqlite' | 'postgres' | 'mysql')}>
-                <option value="sqlite">SQLite</option>
-                <option value="postgres">PostgreSQL</option>
-                <option value="mysql">MariaDB / MySQL</option>
-              </select>
-            </label>
-            <label>{t.dbUrl}
-              <input value={dbUrl} onChange={(e) => setDbUrl(e.target.value)} required />
-            </label>
-            <button type="button" className="btn-secondary" onClick={handleTestDb}>{t.testDb}</button>
-            {dbTested && <div className="alert-ok">{t.dbOk}</div>}
-
-            <label>{t.adminUser}
-              <input value={username} onChange={(e) => setUsername(e.target.value)} required />
-            </label>
-            <label>{t.adminPass}
-              <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} minLength={8} required />
-            </label>
-            <label className="row">
-              <input type="checkbox" checked={enableTotp} onChange={(e) => setEnableTotp(e.target.checked)} />
-              {' '}{t.enableTotp}
-            </label>
-            <label>{t.timezone}
-              <input value={timezone} onChange={(e) => setTimezone(e.target.value)} />
-            </label>
-            <label>{t.currency}
-              <select value={currency} onChange={(e) => setCurrency(e.target.value as 'TON' | 'USD' | 'IRR')}>
-                <option value="TON">TON</option>
-                <option value="USD">USD</option>
-                <option value="IRR">تومان (IRR)</option>
-              </select>
-            </label>
-            {currency === 'IRR' && (
-              <label>{t.irrRate}
-                <input type="number" value={irrRate} onChange={(e) => setIrrRate(e.target.value)} />
+        {isResellerRoute ? (
+          <ResellerPortal slug={resellerSlug} lang={lang} />
+        ) : path.startsWith('/setup/') ? (
+          panelUrl ? (
+            <section className="card">
+              <h2 style={{ marginTop: 0 }}>{t.setupDone}</h2>
+              <p className="mono">{panelUrl}</p>
+              {totpInfo && (
+                <div>
+                  <p>TOTP Secret: <code>{totpInfo.secret}</code></p>
+                  <p className="mono">{totpInfo.uri}</p>
+                </div>
+              )}
+              <a className="pri" style={{ textAlign: 'center', padding: 12, borderRadius: 99, textDecoration: 'none' }} href={panelUrl}>{t.goLogin}</a>
+            </section>
+          ) : !status ? (
+            <p>...</p>
+          ) : !status.tls_ready || !status.is_https ? (
+            <form onSubmit={(e) => handleIssueCert(e)} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <h2 style={{ marginTop: 0 }}>{t.setupStep1}</h2>
+              <label className="sw"><span>{t.certDomain}</span><input type="checkbox" checked={certMode === 'acme_domain'} onChange={() => setCertMode('acme_domain')} /></label>
+              <label className="sw"><span>{t.certIpShortlived}</span><input type="checkbox" checked={certMode === 'acme_ip_shortlived'} onChange={() => setCertMode('acme_ip_shortlived')} /></label>
+              <label className="sw"><span>{t.certSelfSigned}</span><input type="checkbox" checked={certMode === 'self_signed'} onChange={() => setCertMode('self_signed')} /></label>
+              <label>{t.domainOrIp}
+                <input value={subject} onChange={(e) => setSubject(e.target.value)} required />
               </label>
-            )}
-            <label>{t.tonWallet}
-              <input value={tonWallet} onChange={(e) => setTonWallet(e.target.value)} />
-            </label>
-            <label className="row">
-              <input type="checkbox" checked={tonTestnet} onChange={(e) => setTonTestnet(e.target.checked)} />
-              {' '}{t.tonTestnet}
-            </label>
-            <div>
-              <strong>{t.cores}</strong>
+              <button className="pri" type="submit">{t.issueCert}</button>
+              {acmeFailed && (
+                <div>
+                  <p>{t.acmeFallbackHint}</p>
+                  <button type="button" onClick={(e) => handleIssueCert(e, 'self_signed')}>
+                    {t.certSelfSigned}
+                  </button>
+                </div>
+              )}
+            </form>
+          ) : (
+            <form onSubmit={handleCompleteSetup} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <h2 style={{ marginTop: 0 }}>{t.setupStep2}</h2>
+              {status.fingerprint_sha256 && <p className="mono">TLS SHA-256: {status.fingerprint_sha256}</p>}
+              <label>{t.pinLabel}<input value={pin} onChange={(e) => setPin(e.target.value)} maxLength={8} required /></label>
+              <label>{t.dbType}
+                <select value={dbKind} onChange={(e) => setDbKind(e.target.value as 'sqlite' | 'postgres' | 'mysql')}>
+                  <option value="sqlite">SQLite</option>
+                  <option value="postgres">PostgreSQL</option>
+                  <option value="mysql">MariaDB / MySQL</option>
+                </select>
+              </label>
+              <label>{t.dbUrl}<input value={dbUrl} onChange={(e) => setDbUrl(e.target.value)} required /></label>
+              <button type="button" onClick={handleTestDb}>{t.testDb}</button>
+              {dbTested && <div className="alert-ok">{t.dbOk}</div>}
+              <label>{t.adminUser}<input value={username} onChange={(e) => setUsername(e.target.value)} required /></label>
+              <label>{t.adminPass}<input type="password" value={password} onChange={(e) => setPassword(e.target.value)} minLength={8} required /></label>
+              <label className="sw"><span>{t.enableTotp}</span><input type="checkbox" checked={enableTotp} onChange={(e) => setEnableTotp(e.target.checked)} /></label>
+              <label>{t.timezone}<input value={timezone} onChange={(e) => setTimezone(e.target.value)} /></label>
+              <label>{t.currency}
+                <select value={currency} onChange={(e) => setCurrency(e.target.value as 'TON' | 'USD' | 'IRR')}>
+                  <option value="TON">TON</option>
+                  <option value="USD">USD</option>
+                  <option value="IRR">تومان (IRR)</option>
+                </select>
+              </label>
+              {currency === 'IRR' && <label>{t.irrRate}<input type="number" value={irrRate} onChange={(e) => setIrrRate(e.target.value)} /></label>}
+              <label>{t.tonWallet}<input value={tonWallet} onChange={(e) => setTonWallet(e.target.value)} /></label>
+              <label className="sw"><span>{t.tonTestnet}</span><input type="checkbox" checked={tonTestnet} onChange={(e) => setTonTestnet(e.target.checked)} /></label>
               <div className="row">
                 {['xray', 'wireguard', 'sudoku_v1', 'sudoku_v2'].map((c) => (
-                  <label key={c}>
-                    <input type="checkbox" checked={cores.includes(c)} onChange={() => toggleCore(c)} /> {c}
-                  </label>
+                  <label key={c} className="row"><span>{c}</span><input type="checkbox" checked={cores.includes(c)} onChange={() => toggleCore(c)} /></label>
                 ))}
               </div>
-            </div>
-            <button className="btn-primary" type="submit">{t.completeSetup}</button>
+              <button className="pri" type="submit">{t.completeSetup}</button>
+            </form>
+          )
+        ) : (
+          <form onSubmit={handleLogin} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <h2 style={{ margin: 0, textAlign: 'center' }}>{t.loginTitle}</h2>
+            <label>{t.adminUser}<input value={loginUser} onChange={(e) => setLoginUser(e.target.value)} required /></label>
+            <label>{t.adminPass}<input type="password" value={loginPass} onChange={(e) => setLoginPass(e.target.value)} required /></label>
+            <label>{t.totpCode}<input value={loginTotp} onChange={(e) => setLoginTotp(e.target.value)} /></label>
+            <button className="pri" type="submit">{t.loginBtn}</button>
           </form>
-        )
-      ) : me ? (
-        <AdminDashboard lang={lang} me={me} onLogout={handleLogout} />
-      ) : (
-        <form className="card" onSubmit={handleLogin}>
-          <h2>{t.loginTitle}</h2>
-          <label>{t.adminUser}
-            <input value={loginUser} onChange={(e) => setLoginUser(e.target.value)} required />
-          </label>
-          <label>{t.adminPass}
-            <input type="password" value={loginPass} onChange={(e) => setLoginPass(e.target.value)} required />
-          </label>
-          <label>{t.totpCode}
-            <input value={loginTotp} onChange={(e) => setLoginTotp(e.target.value)} />
-          </label>
-          <button className="btn-primary" type="submit">{t.loginBtn}</button>
-        </form>
-      )}
+        )}
+      </div>
     </div>
   );
 }

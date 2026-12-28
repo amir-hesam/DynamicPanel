@@ -42,12 +42,12 @@ export function ResellerPortal({ slug, lang }: { slug: string; lang: Lang }) {
 
   if (!session) {
     return (
-      <form className="card" onSubmit={handleLogin}>
+      <form className="card" style={{ maxWidth: 420, margin: '40px auto' }} onSubmit={handleLogin}>
         <h2>{fa ? 'ورود نماینده' : 'Reseller Sign In'}</h2>
         {err && <div className="alert-error">{err}</div>}
         <label>{fa ? 'نام کاربری' : 'Username'} <input value={username} onChange={(e) => setUsername(e.target.value)} required /></label>
         <label>{fa ? 'رمز عبور' : 'Password'} <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required /></label>
-        <button className="btn-primary" type="submit">{fa ? 'ورود' : 'Sign In'}</button>
+        <button className="pri" type="submit" style={{ marginTop: 12 }}>{fa ? 'ورود' : 'Sign In'}</button>
       </form>
     );
   }
@@ -58,12 +58,12 @@ export function ResellerPortal({ slug, lang }: { slug: string; lang: Lang }) {
     <div>
       {err && <div className="alert-error">{err}</div>}
       {msg && <div className="alert-ok">{msg}</div>}
-      <div className="stat-card" style={{ marginBottom: '1rem' }}>
-        <div className="label">{session.username}</div>
-        <div className="value">{fa ? 'موجودی:' : 'Balance:'} {session.balance_minor}</div>
+      <div className="card" style={{ marginBottom: 14 }}>
+        <div className="sub">{session.username}</div>
+        <div className="num">{fa ? 'موجودی:' : 'Balance:'} {session.balance_minor}</div>
       </div>
 
-      <div className="grid">
+      <div className="g3" style={{ marginBottom: 14 }}>
         <form className="card" onSubmit={async (e) => {
           e.preventDefault(); setErr(null); setMsg(null);
           const r = await fetch('/api/v1/reseller/clients/purchase', {
@@ -81,7 +81,7 @@ export function ResellerPortal({ slug, lang }: { slug: string; lang: Lang }) {
           <label>Plan ID <input type="number" value={planId} onChange={(e) => setPlanId(e.target.value)} required /></label>
           <label>Username <input value={cUser} onChange={(e) => setCUser(e.target.value)} required /></label>
           <label>Password <input value={cPass} onChange={(e) => setCPass(e.target.value)} required /></label>
-          <button className="btn-primary" type="submit">{fa ? 'خرید' : 'Buy'}</button>
+          <button className="pri" type="submit" style={{ marginTop: 10 }}>{fa ? 'خرید' : 'Buy'}</button>
         </form>
 
         <form className="card" onSubmit={async (e) => {
@@ -97,7 +97,7 @@ export function ResellerPortal({ slug, lang }: { slug: string; lang: Lang }) {
           <strong>{fa ? 'شارژ کیف پول با TON' : 'TON Wallet Topup'}</strong>
           <label>Amount (NanoTON) <input type="number" value={tonNano} onChange={(e) => setTonNano(e.target.value)} required /></label>
           <label>Wallet Address <input value={tonWallet} onChange={(e) => setTonWallet(e.target.value)} required /></label>
-          <button className="btn-primary" type="submit">{fa ? 'ساخت فاکتور' : 'Create Invoice'}</button>
+          <button className="pri" type="submit" style={{ marginTop: 10 }}>{fa ? 'ساخت فاکتور' : 'Create Invoice'}</button>
           {invoice && (
             <div className="alert-ok mono">
               <div>Memo: {invoice.memo}</div>
@@ -118,12 +118,13 @@ export function ResellerPortal({ slug, lang }: { slug: string; lang: Lang }) {
           <label>{fa ? 'نام برند' : 'Brand Name'} <input value={brandName} onChange={(e) => setBrandName(e.target.value)} required /></label>
           <label>{fa ? 'رنگ اصلی' : 'Primary Color'} <input value={primaryColor} onChange={(e) => setPrimaryColor(e.target.value)} /></label>
           <label>{fa ? 'لینک پشتیبانی' : 'Support URL'} <input value={supportUrl} onChange={(e) => setSupportUrl(e.target.value)} /></label>
-          <button className="btn-primary" type="submit">{fa ? 'ذخیره' : 'Save'}</button>
+          <button className="pri" type="submit" style={{ marginTop: 10 }}>{fa ? 'ذخیره' : 'Save'}</button>
         </form>
       </div>
 
-      <div className="card table-wrap">
+      <div className="card">
         <strong>{fa ? 'کلاینت‌های من' : 'My Clients'}</strong>
+        <div className="scroll" style={{ marginTop: 10 }}>
         <table>
           <thead><tr><th>User</th><th>Status</th><th>Sub</th></tr></thead>
           <tbody>
@@ -135,6 +136,7 @@ export function ResellerPortal({ slug, lang }: { slug: string; lang: Lang }) {
             ))}
           </tbody>
         </table>
+        </div>
       </div>
     </div>
   );
