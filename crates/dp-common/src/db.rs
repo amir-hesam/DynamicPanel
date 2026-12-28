@@ -14,14 +14,17 @@ static SQLITE_0001: &str = include_str!("../migrations/sqlite/0001_init.sql");
 static SQLITE_0002: &str = include_str!("../migrations/sqlite/0002_phase2_cores_clients.sql");
 static SQLITE_0003: &str = include_str!("../migrations/sqlite/0003_phase3_wallet_reseller_ton.sql");
 static SQLITE_0004: &str = include_str!("../migrations/sqlite/0004_phase4_api_webhooks.sql");
+static SQLITE_0005: &str = include_str!("../migrations/sqlite/0005_phase5_devices.sql");
 static PG_0001: &str = include_str!("../migrations/postgres/0001_init.sql");
 static PG_0002: &str = include_str!("../migrations/postgres/0002_phase2_cores_clients.sql");
 static PG_0003: &str = include_str!("../migrations/postgres/0003_phase3_wallet_reseller_ton.sql");
 static PG_0004: &str = include_str!("../migrations/postgres/0004_phase4_api_webhooks.sql");
+static PG_0005: &str = include_str!("../migrations/postgres/0005_phase5_devices.sql");
 static MYSQL_0001: &str = include_str!("../migrations/mysql/0001_init.sql");
 static MYSQL_0002: &str = include_str!("../migrations/mysql/0002_phase2_cores_clients.sql");
 static MYSQL_0003: &str = include_str!("../migrations/mysql/0003_phase3_wallet_reseller_ton.sql");
 static MYSQL_0004: &str = include_str!("../migrations/mysql/0004_phase4_api_webhooks.sql");
+static MYSQL_0005: &str = include_str!("../migrations/mysql/0005_phase5_devices.sql");
 
 #[derive(Clone)]
 pub enum Database {
@@ -97,6 +100,7 @@ impl Database {
                     sqlx::raw_sql(SQLITE_0003).execute(&pool).await.context("migrate sqlite 0003")?;
                 }
                 sqlx::raw_sql(SQLITE_0004).execute(&pool).await.context("migrate sqlite 0004")?;
+                sqlx::raw_sql(SQLITE_0005).execute(&pool).await.context("migrate sqlite 0005")?;
                 Ok(Self::Sqlite(pool))
             }
             DbKind::Postgres => {
@@ -110,6 +114,7 @@ impl Database {
                 sqlx::raw_sql(PG_0002).execute(&pool).await.context("migrate postgres 0002")?;
                 sqlx::raw_sql(PG_0003).execute(&pool).await.context("migrate postgres 0003")?;
                 sqlx::raw_sql(PG_0004).execute(&pool).await.context("migrate postgres 0004")?;
+                sqlx::raw_sql(PG_0005).execute(&pool).await.context("migrate postgres 0005")?;
                 Ok(Self::Postgres(pool))
             }
             DbKind::Mysql => {
@@ -131,6 +136,7 @@ impl Database {
                     sqlx::raw_sql(MYSQL_0003).execute(&pool).await.context("migrate mysql 0003")?;
                 }
                 sqlx::raw_sql(MYSQL_0004).execute(&pool).await.context("migrate mysql 0004")?;
+                sqlx::raw_sql(MYSQL_0005).execute(&pool).await.context("migrate mysql 0005")?;
                 Ok(Self::Mysql(pool))
             }
         }
