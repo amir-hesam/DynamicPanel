@@ -76,6 +76,7 @@ pub fn build_router(state: AppState, is_https: bool) -> Router {
         .route("/setup/{token}", get(serve_setup_spa))
         .route("/p/{slug}", get(serve_panel_spa))
         .route("/p/{slug}/{*rest}", get(serve_panel_spa_nested))
+        .route("/r/{slug}", get(serve_reseller_spa))
         .route("/assets/{*file}", get(serve_asset))
         .merge(crate::phase2_routes::phase2_router())
         .merge(crate::phase3_routes::phase3_router())
@@ -562,6 +563,20 @@ async fn serve_panel_spa_nested(
     AxumPath((slug, _rest)): AxumPath<(String, String)>,
 ) -> Result<Html<String>, ApiError> {
     serve_panel_spa(State(state), AxumPath(slug)).await
+}
+
+async fn serve_reseller_spa(
+    State(state): State<AppState>,
+    AxumPath(slug): AxumPath<String>,
+) -> Result<Html<String>, ApiError> {
+    let db_guard = state.db.read().await;
+    let db = db_guard
+        .as_ref()
+        .ok_or_else(|| AppError::NotFound("not found".into()))?;
+    if db.get_reseller_by_slug(&slug).await?.is_none() {
+        return Err(AppError::NotFound("not found".into()).into());
+    }
+    serve_index_html()
 }
 
 fn serve_index_html() -> Result<Html<String>, ApiError> {

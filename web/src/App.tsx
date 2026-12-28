@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { dict, formatDualDate, Lang } from './i18n';
+import { AdminDashboard } from './AdminDashboard';
+import { dict, Lang } from './i18n';
+import { ResellerPortal } from './ResellerPortal';
 
 interface SetupStatus {
   setup_completed: boolean;
@@ -178,8 +180,12 @@ export function App() {
     setCores((prev) => (prev.includes(c) ? prev.filter((x) => x !== c) : [...prev, c]));
   }
 
+  const path = window.location.pathname;
+  const isResellerRoute = path.startsWith('/r/');
+  const resellerSlug = isResellerRoute ? path.split('/')[2] || '' : '';
+
   return (
-    <div className="container">
+    <div className={`container ${me ? '' : 'narrow'}`}>
       <header className="header">
         <h1>{t.title}</h1>
         <button className="btn-secondary" onClick={() => setLang(lang === 'fa' ? 'en' : 'fa')}>
@@ -189,7 +195,9 @@ export function App() {
 
       {error && <div className="alert-error">{error}</div>}
 
-      {window.location.pathname.startsWith('/setup/') ? (
+      {isResellerRoute ? (
+        <ResellerPortal slug={resellerSlug} lang={lang} />
+      ) : path.startsWith('/setup/') ? (
         panelUrl ? (
           <section className="card">
             <h2>{t.setupDone}</h2>
@@ -300,12 +308,7 @@ export function App() {
           </form>
         )
       ) : me ? (
-        <section className="card">
-          <h2>{t.dashboardTitle}</h2>
-          <p>{me.username}</p>
-          <p>{t.serverTime}: {formatDualDate(me.server_time, lang)}</p>
-          <button className="btn-secondary" onClick={handleLogout}>{t.logout}</button>
-        </section>
+        <AdminDashboard lang={lang} me={me} onLogout={handleLogout} />
       ) : (
         <form className="card" onSubmit={handleLogin}>
           <h2>{t.loginTitle}</h2>
