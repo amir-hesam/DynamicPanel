@@ -153,11 +153,11 @@ if [[ -z "${DETECTED_IP}" ]]; then
   DETECTED_IP="127.0.0.1"
 fi
 
-prompt_tty "IP سرور شما ${DETECTED_IP} است؟ (Enter برای تایید یا IP جدید را وارد کنید): " INPUT_IP
+prompt_tty "Is your server IP ${DETECTED_IP}? (Press Enter to confirm or enter new IP): " INPUT_IP
 SERVER_IP="${INPUT_IP:-$DETECTED_IP}"
 
 # Ask panel port, verify free, open in firewall (INS-05)
-prompt_tty "پورت پنل را وارد کنید [8443]: " INPUT_PORT
+prompt_tty "Enter panel port [8443]: " INPUT_PORT
 PANEL_PORT="${INPUT_PORT:-8443}"
 
 if ss -tuln | grep -qE ":${PANEL_PORT}\b"; then
