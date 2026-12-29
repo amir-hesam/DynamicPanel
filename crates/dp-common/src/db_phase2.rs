@@ -180,6 +180,100 @@ impl Database {
         }
     }
 
+    pub async fn update_inbound(
+        &self,
+        id: i64,
+        tag: &str,
+        core: &str,
+        protocol: &str,
+        listen: &str,
+        port: i32,
+        enabled: bool,
+        settings_json: &str,
+        raw_config: Option<&str>,
+    ) -> Result<bool> {
+        let now = Utc::now();
+        let affected = match self {
+            Self::Sqlite(p) => sqlx::query(
+                "UPDATE inbounds SET tag = ?, core = ?, protocol = ?, listen = ?, port = ?, enabled = ?, settings_json = ?, raw_config = ?, updated_at = ? WHERE id = ?",
+            )
+            .bind(tag)
+            .bind(core)
+            .bind(protocol)
+            .bind(listen)
+            .bind(port)
+            .bind(if enabled { 1i64 } else { 0i64 })
+            .bind(settings_json)
+            .bind(raw_config)
+            .bind(now.to_rfc3339())
+            .bind(id)
+            .execute(p)
+            .await?
+            .rows_affected(),
+            Self::Postgres(p) => sqlx::query(
+                "UPDATE inbounds SET tag = $1, core = $2, protocol = $3, listen = $4, port = $5, enabled = $6, settings_json = $7, raw_config = $8, updated_at = $9 WHERE id = $10",
+            )
+            .bind(tag)
+            .bind(core)
+            .bind(protocol)
+            .bind(listen)
+            .bind(port)
+            .bind(enabled)
+            .bind(settings_json)
+            .bind(raw_config)
+            .bind(now)
+            .bind(id)
+            .execute(p)
+            .await?
+            .rows_affected(),
+            Self::Mysql(p) => sqlx::query(
+                "UPDATE inbounds SET tag = ?, core = ?, protocol = ?, listen = ?, port = ?, enabled = ?, settings_json = ?, raw_config = ?, updated_at = ? WHERE id = ?",
+            )
+            .bind(tag)
+            .bind(core)
+            .bind(protocol)
+            .bind(listen)
+            .bind(port)
+            .bind(enabled)
+            .bind(settings_json)
+            .bind(raw_config)
+            .bind(now.naive_utc())
+            .bind(id)
+            .execute(p)
+            .await?
+            .rows_affected(),
+        };
+        Ok(affected > 0)
+    }
+
+    pub async fn set_inbound_enabled(&self, id: i64, enabled: bool) -> Result<bool> {
+        let now = Utc::now();
+        let affected = match self {
+            Self::Sqlite(p) => sqlx::query("UPDATE inbounds SET enabled = ?, updated_at = ? WHERE id = ?")
+                .bind(if enabled { 1i64 } else { 0i64 })
+                .bind(now.to_rfc3339())
+                .bind(id)
+                .execute(p)
+                .await?
+                .rows_affected(),
+            Self::Postgres(p) => sqlx::query("UPDATE inbounds SET enabled = $1, updated_at = $2 WHERE id = $3")
+                .bind(enabled)
+                .bind(now)
+                .bind(id)
+                .execute(p)
+                .await?
+                .rows_affected(),
+            Self::Mysql(p) => sqlx::query("UPDATE inbounds SET enabled = ?, updated_at = ? WHERE id = ?")
+                .bind(enabled)
+                .bind(now.naive_utc())
+                .bind(id)
+                .execute(p)
+                .await?
+                .rows_affected(),
+        };
+        Ok(affected > 0)
+    }
+
     pub async fn delete_inbound(&self, id: i64) -> Result<bool> {
         let affected = match self {
             Self::Sqlite(p) => sqlx::query("DELETE FROM inbounds WHERE id = ?")

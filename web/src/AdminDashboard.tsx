@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import { formatDualDate, Lang } from './i18n';
+import { InboundModal } from './InboundModal';
+import { ClientModal } from './ClientModal';
 
 interface Props {
   lang: Lang;
@@ -85,20 +87,11 @@ export function AdminDashboard({ lang, onToggleLang, me, onLogout }: Props) {
 
   // Modals
   const [addClientOpen, setAddClientOpen] = useState(false);
-  const [cUser, setCUser] = useState('');
-  const [cPass, setCPass] = useState('');
-  const [cQuota, setCQuota] = useState('50');
-  const [cDevLimit, setCDevLimit] = useState('2');
-  const [cOnHold, setCOnHold] = useState(false);
   const [devicesModal, setDevicesModal] = useState<{ clientId: number; devices: any[] } | null>(null);
 
   // Inbounds / Profiles
-  const [ibTag, setIbTag] = useState('vless-reality');
-  const [ibCore, setIbCore] = useState('xray');
-  const [ibProto, setIbProto] = useState('vless');
-  const [ibListen] = useState('0.0.0.0');
-  const [ibPort, setIbPort] = useState('443');
-  const [ibRaw, setIbRaw] = useState('{\n  "streamSettings": {\n    "network": "raw",\n    "security": "reality"\n  }\n}');
+  const [ibSearch, setIbSearch] = useState('');
+  const [inboundModal, setInboundModal] = useState<{ open: boolean; initial: any | null; isClone?: boolean }>({ open: false, initial: null });
   const [keygenOut, setKeygenOut] = useState<string | null>(null);
 
   // Resellers & Plans
@@ -443,50 +436,61 @@ export function AdminDashboard({ lang, onToggleLang, me, onLogout }: Props) {
 
         {cur === 'profiles' && (
           <div>
-            <form className="card" onSubmit={async (e) => {
-              e.preventDefault();
-              try {
-                await api('/api/v1/inbounds', {
-                  method: 'POST', headers: headersJson,
-                  body: JSON.stringify({ tag: ibTag, core: ibCore, protocol: ibProto, listen: ibListen, port: Number(ibPort), settings_json: JSON.parse(ibRaw), raw_config: ibRaw }),
-                });
-                toast(fa ? 'JSON معتبر است و ذخیره شد' : 'Valid JSON, saved');
-                refreshView('profiles');
-              } catch (ex: any) { setErr(ex.message); }
-            }}>
-              <div className="grid">
-                <label>Tag<input value={ibTag} onChange={(e) => setIbTag(e.target.value)} required /></label>
-                <label>Core
-                  <select value={ibCore} onChange={(e) => setIbCore(e.target.value)}>
-                    <option value="xray">Xray</option>
-                    <option value="wireguard">WireGuard</option>
-                    <option value="sudoku_v1">Sudoku v1</option>
-                    <option value="sudoku_v2">Sudoku v2</option>
-                  </select>
-                </label>
-                <label>Protocol<input value={ibProto} onChange={(e) => setIbProto(e.target.value)} required /></label>
-                <label>Port<input type="number" value={ibPort} onChange={(e) => setIbPort(e.target.value)} required /></label>
-              </div>
-              <textarea value={ibRaw} onChange={(e) => setIbRaw(e.target.value)} spellCheck={false} />
-              <div className="row">
-                <button type="button" onClick={async () => {
-                  try { await api('/api/v1/inbounds/validate', { method: 'POST', headers: headersJson, body: JSON.stringify({ core: ibCore, config_json: JSON.parse(ibRaw) }) }); toast(fa ? 'معتبر است' : 'Valid'); }
-                  catch (ex: any) { setErr(ex.message); }
-                }}>{fa ? 'تست کانفیگ' : 'Validate'}</button>
-                <button type="submit" className="pri">{fa ? 'بررسی و ذخیره' : 'Validate and save'}</button>
-              </div>
-            </form>
+            <div className="row" style={{ marginBottom: 14 }}>
+              <input placeholder={fa ? 'جستجوی اینباند...' : 'Search inbounds...'} value={ibSearch} onChange={(e) => setIbSearch(e.target.value)} />
+              <button className="pri" onClick={() => setInboundModal({ open: true, initial: null })}>
+                <Ico name="plus" />{fa ? 'افزودن اینباند' : 'Add Inbound'}
+              </button>
+            </div>
 
             <div className="card scroll">
               <table>
-                <thead><tr><th>Tag</th><th>Core</th><th>Protocol</th><th>Listen:Port</th><th></th></tr></thead>
+                <thead>
+                  <tr>
+                    <th>{fa ? 'فعال' : 'Enabled'}</th>
+                    <th>{fa ? 'ریمارک (Tag)' : 'Remark'}</th>
+                    <th>{fa ? 'هسته' : 'Core'}</th>
+                    <th>{fa ? 'پروتکل' : 'Protocol'}</th>
+                    <th>{fa ? 'آدرس : پورت' : 'Listen:Port'}</th>
+                    <th>{fa ? 'عملیات' : 'Actions'}</th>
+                  </tr>
+                </thead>
                 <tbody>
-                  {inbounds.map((ib) => (
-                    <tr key={ib.id}>
-                      <td>{ib.tag}</td><td>{ib.core}</td><td>{ib.protocol}</td><td>{ib.listen}:{ib.port}</td>
-                      <td><button className="act del" onClick={async () => { await api(`/api/v1/inbounds/${ib.id}`, { method: 'DELETE', headers: headersJson }); refreshView('profiles'); }}><Ico name="trash" /></button></td>
-                    </tr>
-                  ))}
+                  {inbounds
+                    .filter((ib) => !ibSearch || ib.tag.toLowerCase().includes(ibSearch.toLowerCase()) || ib.protocol.toLowerCase().includes(ibSearch.toLowerCase()))
+                    .map((ib) => (
+                      <tr key={ib.id}>
+                        <td>
+                          <input
+                            type="checkbox"
+                            checked={Boolean(ib.enabled)}
+                            onChange={async (e) => {
+                              await api(`/api/v1/inbounds/${ib.id}/toggle`, {
+                                method: 'POST',
+                                headers: headersJson,
+                                body: JSON.stringify({ enabled: e.target.checked, core: ib.core }),
+                              });
+                              refreshView('profiles');
+                            }}
+                          />
+                        </td>
+                        <td><bdi>{ib.tag}</bdi></td>
+                        <td>{ib.core}</td>
+                        <td><span className="tag">{ib.protocol}</span></td>
+                        <td className="mono">{ib.listen}:{ib.port}</td>
+                        <td className="acts">
+                          <button className="act" title={fa ? 'ویرایش' : 'Edit'} onClick={() => setInboundModal({ open: true, initial: ib, isClone: false })}>
+                            ✎
+                          </button>
+                          <button className="act" title={fa ? 'کپی' : 'Clone'} onClick={() => setInboundModal({ open: true, initial: ib, isClone: true })}>
+                            <Ico name="copy" />
+                          </button>
+                          <button className="act del" title={fa ? 'حذف' : 'Delete'} onClick={async () => { await api(`/api/v1/inbounds/${ib.id}`, { method: 'DELETE', headers: headersJson }); toast(fa ? 'حذف شد' : 'Deleted'); refreshView('profiles'); }}>
+                            <Ico name="trash" />
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
                 </tbody>
               </table>
             </div>
@@ -583,32 +587,30 @@ export function AdminDashboard({ lang, onToggleLang, me, onLogout }: Props) {
         )}
       </main>
 
+      {inboundModal.open && (
+        <InboundModal
+          lang={lang}
+          csrf={me.csrf_token}
+          initial={inboundModal.initial}
+          isClone={inboundModal.isClone}
+          existingInbounds={inbounds}
+          onClose={() => setInboundModal({ open: false, initial: null })}
+          onSaved={() => refreshView('profiles')}
+          onToast={toast}
+          onError={(m) => setErr(m)}
+        />
+      )}
+
       {addClientOpen && (
-        <div className="modal-backdrop">
-          <form className="modal-box" onSubmit={async (e) => {
-            e.preventDefault();
-            try {
-              await api('/api/v1/clients', {
-                method: 'POST', headers: headersJson,
-                body: JSON.stringify({ username: cUser, password: cPass, quota_bytes: Math.round((Number(cQuota) || 0) * 1024 ** 3), device_limit: Number(cDevLimit) || 0, on_hold: cOnHold, hold_duration_secs: cOnHold ? 30 * 86400 : null }),
-              });
-              setAddClientOpen(false); setCUser(''); setCPass('');
-              toast(fa ? 'ساخته شد' : 'Created');
-              refreshView('users');
-            } catch (ex: any) { setErr(ex.message); }
-          }}>
-            <h2 style={{ marginTop: 0 }}>{fa ? 'افزودن کلاینت' : 'Add Client'}</h2>
-            <label>{fa ? 'نام کاربری' : 'Username'}<input value={cUser} onChange={(e) => setCUser(e.target.value)} required /></label>
-            <label>{fa ? 'رمز عبور' : 'Password'}<input value={cPass} onChange={(e) => setCPass(e.target.value)} required /></label>
-            <label>{fa ? 'حجم (GB)' : 'Traffic (GB)'}<input type="number" value={cQuota} onChange={(e) => setCQuota(e.target.value)} /></label>
-            <label>{fa ? 'محدودیت دستگاه' : 'Device Limit'}<input type="number" value={cDevLimit} onChange={(e) => setCDevLimit(e.target.value)} /></label>
-            <label className="sw">{fa ? 'شروع از اولین اتصال (on_hold)' : 'On Hold'}<input type="checkbox" checked={cOnHold} onChange={(e) => setCOnHold(e.target.checked)} /></label>
-            <div className="row">
-              <button className="pri" style={{ flex: 1 }} type="submit">{fa ? 'ساخت کلاینت' : 'Create'}</button>
-              <button type="button" onClick={() => setAddClientOpen(false)}>{fa ? 'انصراف' : 'Cancel'}</button>
-            </div>
-          </form>
-        </div>
+        <ClientModal
+          lang={lang}
+          csrf={me.csrf_token}
+          inbounds={inbounds}
+          onClose={() => setAddClientOpen(false)}
+          onSaved={() => refreshView('users')}
+          onToast={toast}
+          onError={(m) => setErr(m)}
+        />
       )}
 
       {devicesModal && (

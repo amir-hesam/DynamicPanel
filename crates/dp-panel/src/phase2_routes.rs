@@ -5,7 +5,7 @@ use axum::{
     extract::{Path as AxumPath, Query, State},
     http::{header, HeaderMap, StatusCode},
     response::{IntoResponse, Response},
-    routing::{delete, get, post},
+    routing::{delete, get, post, put},
     Json, Router,
 };
 use chrono::{DateTime, Utc};
@@ -19,7 +19,8 @@ pub fn phase2_router() -> Router<AppState> {
     Router::new()
         .route("/api/v1/dashboard", get(dashboard))
         .route("/api/v1/inbounds", get(list_inbounds).post(create_inbound))
-        .route("/api/v1/inbounds/{id}", delete(delete_inbound))
+        .route("/api/v1/inbounds/{id}", put(update_inbound).delete(delete_inbound))
+        .route("/api/v1/inbounds/{id}/toggle", post(toggle_inbound))
         .route("/api/v1/inbounds/validate", post(validate_inbound))
         .route("/api/v1/cores/keygen", post(generate_core_keys))
         .route("/api/v1/clients", get(list_clients).post(create_client))
@@ -175,6 +176,81 @@ async fn create_inbound(
     Ok(Json(json!({ "id": id })))
 }
 
+async fn update_inbound(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    AxumPath(id): AxumPath<i64>,
+    Json(req): Json<CreateInboundReq>,
+) -> Result<Json<Value>, ApiError> {
+    require_admin(&state, &headers, true).await?;
+    let core_kind = CoreKind::from_str(&req.core)
+        .ok_or_else(|| AppError::BadRequest(format!("unknown core: {}", req.core)))?;
+    let db_guard = state.db.read().await;
+    let db = db_guard.as_ref().unwrap();
+    let settings_str = req.settings_json.unwrap_or_else(|| json!({})).to_string();
+    let ok = db
+        .update_inbound(
+            id,
+            req.tag.trim(),
+            &req.core,
+            &req.protocol,
+            req.listen.trim(),
+            req.port,
+            req.enabled.unwrap_or(true),
+            &settings_str,
+            req.raw_config.as_deref(),
+        )
+        .await?;
+    if !ok {
+        return Err(AppError::NotFound("inbound not found".into()).into());
+    }
+    let inbounds = db.list_inbounds().await?;
+    let _ = state
+        .agent
+        .call(&AgentRequest::ApplyInbounds {
+            core: core_kind,
+            inbounds,
+            active_users: Vec::new(),
+        })
+        .await;
+    Ok(Json(json!({ "updated": true })))
+}
+
+#[derive(Deserialize)]
+struct ToggleInboundReq {
+    enabled: bool,
+    core: Option<String>,
+}
+
+async fn toggle_inbound(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    AxumPath(id): AxumPath<i64>,
+    Json(req): Json<ToggleInboundReq>,
+) -> Result<Json<Value>, ApiError> {
+    require_admin(&state, &headers, true).await?;
+    let db_guard = state.db.read().await;
+    let db = db_guard.as_ref().unwrap();
+    let ok = db.set_inbound_enabled(id, req.enabled).await?;
+    if !ok {
+        return Err(AppError::NotFound("inbound not found".into()).into());
+    }
+    if let Some(core_str) = req.core.as_deref() {
+        if let Some(core_kind) = CoreKind::from_str(core_str) {
+            let inbounds = db.list_inbounds().await?;
+            let _ = state
+                .agent
+                .call(&AgentRequest::ApplyInbounds {
+                    core: core_kind,
+                    inbounds,
+                    active_users: Vec::new(),
+                })
+                .await;
+        }
+    }
+    Ok(Json(json!({ "enabled": req.enabled })))
+}
+
 async fn delete_inbound(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -256,6 +332,10 @@ struct CreateClientReq {
     reset_period: Option<String>,
     note: Option<String>,
     on_hold: Option<bool>,
+    uuid: Option<String>,
+    flow: Option<String>,
+    sub_token: Option<String>,
+    hysteria_auth: Option<String>,
 }
 
 async fn create_client(
@@ -275,7 +355,10 @@ async fn create_client(
     } else {
         ClientStatus::Active
     };
-    let sub_token = generate_token(18);
+    let sub_token = req
+        .sub_token
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or_else(|| generate_token(18));
     let pass_hash = hash_secret(&req.password)?;
     let id = db
         .create_client(
@@ -292,11 +375,15 @@ async fn create_client(
         )
         .await?;
 
-    let xray_uuid = uuid::Uuid::new_v4().to_string();
+    let xray_uuid = req
+        .uuid
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
     let xray_cred = json!({
         "uuid": xray_uuid,
         "password": req.password,
-        "flow": "xtls-rprx-vision",
+        "flow": req.flow.unwrap_or_else(|| "xtls-rprx-vision".into()),
+        "hysteria_auth": req.hysteria_auth.unwrap_or_default(),
     });
     db.upsert_client_credential(id, "xray", &xray_cred.to_string())
         .await?;
