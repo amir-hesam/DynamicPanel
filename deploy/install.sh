@@ -130,6 +130,21 @@ if [[ "${DP_SKIP_DOWNLOAD:-0}" != "1" ]]; then
   for bin in panel panelctl node-agent ton-watcher sudoku-node; do
     download_verified "${bin}"
   done
+
+  # Install 'dy' interactive CLI manager
+  tmp_dy="$(mktemp)"
+  if [[ -n "${DP_GH_TOKEN:-}" ]]; then
+    umask 077
+    printf 'export DP_GH_TOKEN=%q\n' "${DP_GH_TOKEN}" > /root/.dynamicpanel_env
+    chmod 600 /root/.dynamicpanel_env
+    curl -fsSL -H "Authorization: Bearer ${DP_GH_TOKEN}" "https://raw.githubusercontent.com/${REPO_SLUG}/main/deploy/dy" -o "${tmp_dy}" || true
+  else
+    curl -fsSL "https://raw.githubusercontent.com/${REPO_SLUG}/main/deploy/dy" -o "${tmp_dy}" || true
+  fi
+  if [[ -s "${tmp_dy}" ]]; then
+    install -m 0755 "${tmp_dy}" "${BIN_DIR}/dy"
+  fi
+  rm -f "${tmp_dy}"
 fi
 
 # Helper for reading from /dev/tty even when piped
@@ -262,3 +277,4 @@ systemctl enable --now dynamicpanel
 systemctl enable --now dynamicpanel-ton-watcher
 
 echo "DynamicPanel services are running. Check status with: panelctl status"
+echo "Run 'dy' anytime to open the management & update menu."

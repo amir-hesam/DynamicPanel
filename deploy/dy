@@ -1,0 +1,259 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+DATA_DIR="/var/lib/dynamicpanel"
+BIN_DIR="/usr/local/bin"
+REPO_SLUG="${DP_REPO:-amir-hesam/DynamicPanel}"
+ENV_FILE="/root/.dynamicpanel_env"
+SERVICES=(dynamicpanel-sudoku-node dynamicpanel-node-agent dynamicpanel dynamicpanel-ton-watcher)
+
+if [[ "${EUID}" -ne 0 ]]; then
+  echo "Error: dy must be run as root (use sudo dy)." >&2
+  exit 1
+fi
+
+if [[ -f "${ENV_FILE}" ]]; then
+  # shellcheck disable=SC1090
+  source "${ENV_FILE}"
+fi
+
+detect_arch() {
+  case "$(uname -m)" in
+    x86_64) echo "amd64" ;;
+    aarch64) echo "arm64" ;;
+    *) echo "Error: unsupported architecture $(uname -m)" >&2; exit 1 ;;
+  esac
+}
+
+gh_curl() {
+  local url="$1"
+  if [[ -n "${DP_GH_TOKEN:-}" ]]; then
+    curl -fsSL -H "Authorization: Bearer ${DP_GH_TOKEN}" "$url"
+  else
+    curl -fsSL "$url"
+  fi
+}
+
+ensure_token_if_needed() {
+  if [[ -n "${DP_GH_TOKEN:-}" ]]; then
+    return 0
+  fi
+  if ! curl -fsSL "https://api.github.com/repos/${REPO_SLUG}/releases/latest" >/dev/null 2>&1; then
+    echo "Repository appears private or unreachable without authentication."
+    read -r -p "Enter GitHub Token (DP_GH_TOKEN): " input_tok
+    if [[ -n "${input_tok}" ]]; then
+      export DP_GH_TOKEN="${input_tok}"
+      save_token "${DP_GH_TOKEN}"
+    fi
+  fi
+}
+
+save_token() {
+  local tok="$1"
+  umask 077
+  printf 'export DP_GH_TOKEN=%q\n' "${tok}" > "${ENV_FILE}"
+  chmod 600 "${ENV_FILE}"
+  echo "Saved DP_GH_TOKEN to ${ENV_FILE}."
+}
+
+update_from_github() {
+  ensure_token_if_needed
+  local arch_tag
+  arch_tag="$(detect_arch)"
+
+  echo "Checking latest release for ${REPO_SLUG}..."
+  local rel_json tag
+  if [[ -n "${DP_GH_TOKEN:-}" ]]; then
+    rel_json="$(curl -fsSL -H "Authorization: Bearer ${DP_GH_TOKEN}" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/${REPO_SLUG}/releases/latest")"
+  else
+    rel_json="$(curl -fsSL -H "Accept: application/vnd.github+json" "https://api.github.com/repos/${REPO_SLUG}/releases/latest")"
+  fi
+
+  tag="$(python3 -c "import json,sys; print(json.load(sys.stdin).get('tag_name',''))" <<< "${rel_json}")"
+  if [[ -z "${tag}" ]]; then
+    echo "Error: could not determine latest release tag." >&2
+    return 1
+  fi
+  echo "Latest release: ${tag} (${arch_tag})"
+
+  for s in "${SERVICES[@]}"; do
+    systemctl stop "${s}" 2>/dev/null || true
+  done
+
+  for bin in panel panelctl node-agent ton-watcher sudoku-node; do
+    local asset_name="${bin}-linux-${arch_tag}"
+    local tmp_bin tmp_sum
+    tmp_bin="$(mktemp)"
+    tmp_sum="$(mktemp)"
+
+    if [[ -n "${DP_GH_TOKEN:-}" ]]; then
+      local urls bin_url sum_url
+      urls="$(python3 -c "
+import json, sys
+d = json.load(sys.stdin)
+assets = {a['name']: a['url'] for a in d.get('assets', [])}
+print(assets.get('${asset_name}', ''))
+print(assets.get('${asset_name}.sha256', ''))
+" <<< "${rel_json}")"
+      bin_url="$(echo "${urls}" | sed -n '1p')"
+      sum_url="$(echo "${urls}" | sed -n '2p')"
+      if [[ -z "${bin_url}" || -z "${sum_url}" ]]; then
+        rm -f "${tmp_bin}" "${tmp_sum}"
+        echo "Error: asset ${asset_name} not found in release ${tag}." >&2
+        return 1
+      fi
+      echo "Downloading ${asset_name}..."
+      curl -fsSL -H "Authorization: Bearer ${DP_GH_TOKEN}" -H "Accept: application/octet-stream" "${bin_url}" -o "${tmp_bin}"
+      curl -fsSL -H "Authorization: Bearer ${DP_GH_TOKEN}" -H "Accept: application/octet-stream" "${sum_url}" -o "${tmp_sum}"
+    else
+      local base="https://github.com/${REPO_SLUG}/releases/download/${tag}"
+      echo "Downloading ${asset_name}..."
+      curl -fsSL "${base}/${asset_name}" -o "${tmp_bin}"
+      curl -fsSL "${base}/${asset_name}.sha256" -o "${tmp_sum}"
+    fi
+
+    local expected actual
+    expected="$(awk '{print $1}' "${tmp_sum}")"
+    actual="$(sha256sum "${tmp_bin}" | awk '{print $1}')"
+    if [[ "${expected}" != "${actual}" ]]; then
+      rm -f "${tmp_bin}" "${tmp_sum}"
+      echo "Error: SHA256 mismatch for ${bin}" >&2
+      return 1
+    fi
+    install -m 0755 "${tmp_bin}" "${BIN_DIR}/${bin}"
+    rm -f "${tmp_bin}" "${tmp_sum}"
+  done
+
+  # Self-update dy CLI
+  local tmp_dy
+  tmp_dy="$(mktemp)"
+  if gh_curl "https://raw.githubusercontent.com/${REPO_SLUG}/main/deploy/dy" -o "${tmp_dy}" 2>/dev/null; then
+    install -m 0755 "${tmp_dy}" "${BIN_DIR}/dy"
+  fi
+  rm -f "${tmp_dy}"
+
+  systemctl daemon-reload
+  for s in "${SERVICES[@]}"; do
+    systemctl enable --now "${s}"
+  done
+  echo "Updated DynamicPanel to ${tag} and restarted all services."
+}
+
+run_installer() {
+  ensure_token_if_needed
+  local tmp_inst
+  tmp_inst="$(mktemp)"
+  gh_curl "https://raw.githubusercontent.com/${REPO_SLUG}/main/deploy/install.sh" > "${tmp_inst}"
+  bash "${tmp_inst}"
+  rm -f "${tmp_inst}"
+}
+
+show_status() {
+  for s in "${SERVICES[@]}"; do
+    printf "%-30s %s\n" "${s}:" "$(systemctl is-active "${s}" 2>/dev/null || echo inactive)"
+  done
+  if command -v panelctl >/dev/null 2>&1; then
+    echo ""
+    panelctl --data-dir "${DATA_DIR}" status 2>/dev/null || true
+  fi
+}
+
+restart_services() {
+  for s in "${SERVICES[@]}"; do
+    systemctl restart "${s}"
+  done
+  echo "All DynamicPanel services restarted."
+}
+
+start_services() {
+  for s in "${SERVICES[@]}"; do
+    systemctl start "${s}"
+  done
+  echo "All DynamicPanel services started."
+}
+
+stop_services() {
+  for s in "${SERVICES[@]}"; do
+    systemctl stop "${s}" 2>/dev/null || true
+  done
+  echo "All DynamicPanel services stopped."
+}
+
+view_logs() {
+  journalctl -u dynamicpanel -u dynamicpanel-node-agent -u dynamicpanel-sudoku-node -u dynamicpanel-ton-watcher -n 60 --no-pager
+}
+
+uninstall_panel() {
+  read -r -p "Are you sure you want to uninstall DynamicPanel? [y/N]: " confirm
+  if [[ ! "${confirm}" =~ ^[Yy]$ ]]; then
+    echo "Cancelled."
+    return 0
+  fi
+  stop_services
+  for s in "${SERVICES[@]}"; do
+    systemctl disable "${s}" 2>/dev/null || true
+    rm -f "/etc/systemd/system/${s}.service"
+  done
+  systemctl daemon-reload
+  rm -f "${BIN_DIR}/panel" "${BIN_DIR}/panelctl" "${BIN_DIR}/node-agent" "${BIN_DIR}/ton-watcher" "${BIN_DIR}/sudoku-node" "${BIN_DIR}/dy"
+  read -r -p "Also delete ${DATA_DIR} (database and configs)? [y/N]: " del_data
+  if [[ "${del_data}" =~ ^[Yy]$ ]]; then
+    rm -rf "${DATA_DIR}"
+  fi
+  echo "DynamicPanel uninstalled."
+}
+
+# Support direct subcommands: dy update | dy status | dy restart | dy logs
+case "${1:-}" in
+  update) update_from_github; exit 0 ;;
+  install) run_installer; exit 0 ;;
+  status) show_status; exit 0 ;;
+  restart) restart_services; exit 0 ;;
+  start) start_services; exit 0 ;;
+  stop) stop_services; exit 0 ;;
+  logs) view_logs; exit 0 ;;
+esac
+
+while true; do
+  echo ""
+  echo "==============================="
+  echo "   DynamicPanel CLI Manager    "
+  echo "==============================="
+  echo "  1) Install / Reinstall Panel"
+  echo "  2) Update to Latest GitHub Release"
+  echo "  3) Service Status"
+  echo "  4) Restart Services"
+  echo "  5) Start Services"
+  echo "  6) Stop Services"
+  echo "  7) View Recent Logs"
+  echo "  8) Generate New Setup Link / PIN"
+  echo "  9) Set GitHub Token (DP_GH_TOKEN)"
+  echo " 10) Uninstall DynamicPanel"
+  echo "  0) Exit"
+  echo "==============================="
+  read -r -p "Select an option [0-10]: " choice
+  case "${choice}" in
+    1) run_installer ;;
+    2) update_from_github ;;
+    3) show_status ;;
+    4) restart_services ;;
+    5) start_services ;;
+    6) stop_services ;;
+    7) view_logs ;;
+    8)
+      read -r -p "Enter Server IP: " sip
+      read -r -p "Enter Panel Port [8443]: " sport
+      panelctl --data-dir "${DATA_DIR}" new-setup-link --ip "${sip}" --port "${sport:-8443}"
+      ;;
+    9)
+      read -r -p "Enter GitHub Token (DP_GH_TOKEN): " tok
+      if [[ -n "${tok}" ]]; then
+        export DP_GH_TOKEN="${tok}"
+        save_token "${tok}"
+      fi
+      ;;
+    10) uninstall_panel; exit 0 ;;
+    0) exit 0 ;;
+    *) echo "Invalid option." ;;
+  esac
+done
